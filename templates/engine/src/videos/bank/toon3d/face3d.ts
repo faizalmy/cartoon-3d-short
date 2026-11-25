@@ -130,12 +130,13 @@ export const faceKey = (f: FaceState) => (Object.keys(FACE0) as (keyof FaceState
 export type FaceStyle = {
   ink: string; skin: string;
   /** eyes: anime = white + coloured iris + lash; lidded = a dark half disc under a lid line (deadpan); dot = ink ovals */
-  eye: { kind: "anime" | "lidded" | "dot"; x: number; y: number; rx: number; ry: number; iris?: string; lash?: number; shockR?: number };
+  eye: { kind: "anime" | "lidded" | "dot"; x: number; y: number; rx: number; ry: number; iris?: string; lash?: number; shockR?: number;
+    /** lidded eye: the lid line's half length in eye widths (default 1.28) */ lid?: number };
   brow: { x0: number; x1: number; y: number; w: number; taper?: boolean; arc?: boolean };
   /** w = width at mouthWide 1; grows by (1 + mouthOpen x grow) as it opens (sticker mouths are tiny at rest, huge open) */
   mouth: { x: number; y: number; w: number; h: number; line?: string; lw: number; inside: string; tongue: string; grow?: number };
   /** added to every face of this design (a quirk, e.g. one brow always higher) */
-  bias?: Partial<Record<"browIn" | "browOut" | "browInR" | "browOutR" | "mouthSkew" | "mouthCurve", number>>;
+  bias?: Partial<Record<"browIn" | "browOut" | "browInR" | "browOutR" | "mouthSkew" | "mouthCurve" | "eyeOpen" | "lowerLid", number>>;
   /** a blush the style always has (sticker); state.blush adds on top */
   blush?: { x: number; y: number; rx: number; ry: number; color: string; ticks?: string; always?: boolean };
 };
@@ -196,7 +197,7 @@ const eye = (g: CanvasRenderingContext2D, S: FaceStyle, f: FaceState, s: number)
     g.beginPath(); g.ellipse(x + lx * 0.5, top, E.rx, h, 0, 0, Math.PI); g.fill();
     if (open > 1.02) { g.beginPath(); g.ellipse(x + lx * 0.5, top, E.rx, h * Math.min(1, (open - 1) * 3.5), 0, Math.PI, Math.PI * 2); g.fill(); }
     g.restore();
-    g.lineWidth = lw * 1.15; g.beginPath(); g.moveTo(x - E.rx * 1.28, top - 0.005); g.quadraticCurveTo(x, top - 0.03, x + E.rx * 1.28, top - 0.005); g.stroke();
+    g.lineWidth = lw * 1.15; g.beginPath(); g.moveTo(x - E.rx * (E.lid ?? 1.28), top - 0.005); g.quadraticCurveTo(x, top - 0.03, x + E.rx * (E.lid ?? 1.28), top - 0.005); g.stroke();
     if (f.lowerLid > 0.05) lowLine(g, S, x, cut, E.rx * 0.9, lw);
     return;
   }

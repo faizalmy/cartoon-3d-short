@@ -13,6 +13,8 @@ import { FaceState, HeadFx, FaceStyle, resolveFace, resolveFx, mixFace, mixFx, f
 export type { FaceState, HeadFx, FaceStyle } from "./face3d";
 
 const D2R = Math.PI / 180;
+/** width of every drawn texture (face, clothes front). face.px overrides the face only; the clothes front always uses this. A close-up head is ~900 px wide on a 1080 frame, so 768 and 1024 went soft */
+export const DRAW_PX = 2048;
 export type V3 = [number, number, number];
 export type Hand = "open" | "fist" | "point" | "thumb" | "hold" | "flat" | "peace";
 export type Landmark = "head" | "chest" | "hip" | "root";
@@ -82,7 +84,7 @@ export type Design = {
   /** head: deform the sphere (head-local, radius R) into the design's skull; ears on / off */
   head?: { deform?: (p: THREE.Vector3, R: number) => void; ears?: boolean };
   /** the face, drawn on a canvas: origin = head centre, 1 unit = head radius, +y DOWN; bounds = [x0, x1, y0, y1] in
-   *  head radii (y up) of the patch it covers. key = cache key of a pose's face (redraws only when it changes) */
+   *  head radii (y up) of the patch it covers. px = face canvas width (default DRAW_PX; lower it only for far background crowds). key = cache key of a pose's face (redraws only when it changes) */
   face?: { draw?: (g: CanvasRenderingContext2D, p: Pose3) => void; style?: FaceStyle; bounds?: [number, number, number, number]; px?: number; key?: (p: Pose3) => string };
   /** head FX sprites (sweat, anger, ?, !, sparkles, hearts, zzz). Default: on for a face style; emotions bring their own */
   headFx?: boolean;
@@ -98,6 +100,15 @@ export type Design = {
   ink?: number;
   /** ink weight toward the shadow side: width x (1 + inkBias x cos), 0 = even (default). Ricks-style ~0.45 */
   inkBias?: number;
+  /** true = `ink` is a width in metres on the model (a drawn line that scales with the character, for bold lines);
+   *  default = a share of the distance, so the line keeps one width on screen */
+  inkWorld?: boolean;
+  /** stacked-card layering: the top of the torso sits this many metres further back in depth only (the picture does not
+   *  move), graded in over the upper half of the torso only, so the head keeps its full outline under the chin. Put the
+   *  shoulders on the torso's edge (shW = torsoW): further in, hanging arms show as stubs over the shirt; further out, a raised arm floats off the body. The
+   *  inner edge of the head's outline sits ~0.1 m behind the head centre, so it needs about torso depth + 0.1. Never
+   *  push the legs or the whole torso: a pushed part sinks behind any floor, seat or desk edge it touches */
+  bodyBack?: number;
   /** soft shade edge (0 = one hard step, the default); ~0.2-0.4 gives a soft crescent */
   soft?: number;
   skirt?: Skirt;
@@ -110,8 +121,9 @@ export type PropDef = { build: (k: Kit) => THREE.Object3D; two?: boolean; dz?: n
 export const SUN = new THREE.Vector3(-0.55, 0.65, 0.55).normalize();
 const sunU = { value: SUN };
 const toonVS = /* glsl */ `
-varying vec3 vN; varying vec2 vUv;
-void main() { vN = normalize(mat3(modelMatrix) * normal); vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`;
+varying vec3 vN; varying vec2 vUv; uniform float uPush; uniform vec2 uPushY;
+void main() { vN = normalize(mat3(modelMatrix) * normal); vUv = uv; vec4 mv = modelViewMatrix * vec4(position, 1.0); gl_Position = projectionMatrix * mv;
+  if (uPush != 0.0) { vec4 pn = projectionMatrix * vec4(mv.xy, mv.z - uPush * smoothstep(uPushY.x, uPushY.y, position.y), 1.0); gl_Position.z = pn.z / pn.w * gl_Position.w; } } // depth only: the picture does not move`;
 const toonFS = /* glsl */ `
 uniform vec3 uBase; uniform vec3 uShade; uniform vec3 uSun; uniform sampler2D uMap; uniform float uUseMap; uniform float uSoft;
 varying vec3 vN; varying vec2 vUv;
@@ -131,30 +143,31 @@ const toHex = (r: number, g: number, b: number) => "#" + [r, g, b].map((v) => Ma
 export const shadeDefault = (c: string, k = 0.78) => { const [r, g, b] = hex2(c); return toHex(r * k, g * k * 0.97, b * k * 1.06 + 6); };
 export const lighten = (c: string, k = 0.35) => { const [r, g, b] = hex2(c); return toHex(r + (255 - r) * k, g + (255 - g) * k, b + (255 - b) * k); };
 const mats = new Map<string, THREE.Material>();
-const toonMat = (hex: string, shade: string, soft = 0) => {
-  const key = hex + shade + soft; let m = mats.get(key);
+const toonMat = (hex: string, shade: string, soft = 0, push = 0, py: [number, number] = [0, 1]) => {
+  const key = hex + shade + soft + "|" + push + py; let m = mats.get(key);
   if (!m) {
     m = new THREE.ShaderMaterial({ vertexShader: toonVS, fragmentShader: toonFS,
-      uniforms: { uBase: { value: new THREE.Color(hex) }, uShade: { value: new THREE.Color(shade) }, uSun: sunU, uMap: { value: null }, uUseMap: { value: 0 }, uSoft: { value: soft } } });
+      uniforms: { uBase: { value: new THREE.Color(hex) }, uShade: { value: new THREE.Color(shade) }, uSun: sunU, uMap: { value: null }, uUseMap: { value: 0 }, uSoft: { value: soft }, uPush: { value: push }, uPushY: { value: new THREE.Vector2(...py) } } });
     mats.set(key, m);
   }
   return m;
 };
 /** a drawn decal over a toon surface of colour `under`; shaded = false keeps the drawing's own colours (faces) */
-const decalMat = (tex: THREE.Texture, under: string, shade: string, shaded: boolean, soft = 0) => new THREE.ShaderMaterial({ vertexShader: toonVS, fragmentShader: toonFS, transparent: true,
-  polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2,
-  uniforms: { uBase: { value: new THREE.Color(under) }, uShade: { value: new THREE.Color(shade) }, uSun: sunU, uMap: { value: tex }, uUseMap: { value: shaded ? 1 : 2 }, uSoft: { value: soft } } });
+const decalMat = (tex: THREE.Texture, under: string, shade: string, shaded: boolean, soft = 0, push = 0, py: [number, number] = [0, 1]) => new THREE.ShaderMaterial({ vertexShader: toonVS, fragmentShader: toonFS, transparent: true,
+  polygonOffset: true, polygonOffsetFactor: 0, polygonOffsetUnits: -6, // no slope factor: at the rim it pushed the decal through the ink line (white slivers)
+  uniforms: { uBase: { value: new THREE.Color(under) }, uShade: { value: new THREE.Color(shade) }, uSun: sunU, uMap: { value: tex }, uUseMap: { value: shaded ? 1 : 2 }, uSoft: { value: soft }, uPush: { value: push }, uPushY: { value: new THREE.Vector2(...py) } } });
 /** ink outline: back faces pushed out along the normal by a constant on-screen width */
 const hullMats = new Map<string, THREE.ShaderMaterial>();
-const hullMat = (col: string, w: number, bias = 0) => {
-  const key = col + w + "|" + bias; let m = hullMats.get(key);
+const hullMat = (col: string, w: number, bias = 0, world = false, push = 0, py: [number, number] = [0, 1]) => {
+  const key = col + w + "|" + bias + "|" + world + push + py; let m = hullMats.get(key);
   if (!m) {
-    m = new THREE.ShaderMaterial({ side: THREE.BackSide, uniforms: { uW: { value: w }, uCol: { value: new THREE.Color(col) }, uBias: { value: bias }, uSun: sunU },
-      vertexShader: /* glsl */ `uniform float uW; uniform float uBias; uniform vec3 uSun;
+    m = new THREE.ShaderMaterial({ side: THREE.BackSide, uniforms: { uW: { value: w }, uCol: { value: new THREE.Color(col) }, uBias: { value: bias }, uWorld: { value: world ? 1 : 0 }, uPush: { value: push }, uPushY: { value: new THREE.Vector2(...py) }, uSun: sunU },
+      vertexShader: /* glsl */ `uniform float uW; uniform float uBias; uniform float uWorld; uniform float uPush; uniform vec2 uPushY; uniform vec3 uSun;
         void main() { vec4 mv = modelViewMatrix * vec4(position, 1.0); vec3 n = normalize(normalMatrix * normal);
           vec2 away = -normalize((viewMatrix * vec4(uSun, 0.0)).xy + vec2(1e-4)); // thick on the side away from the light
           float f = 1.0 + uBias * dot(normalize(n.xy + vec2(1e-4)), away);
-          mv.xyz += n * uW * f * max(-mv.z, 0.5); gl_Position = projectionMatrix * mv; }`,
+          mv.xyz += n * uW * f * mix(max(-mv.z, 0.5), 1.0, uWorld); gl_Position = projectionMatrix * mv;
+          if (uPush != 0.0) { vec4 pn = projectionMatrix * vec4(mv.xy, mv.z - uPush * smoothstep(uPushY.x, uPushY.y, position.y), 1.0); gl_Position.z = pn.z / pn.w * gl_Position.w; } }`,
       fragmentShader: /* glsl */ `uniform vec3 uCol; void main() { gl_FragColor = vec4(uCol, 1.0);
       #include <colorspace_fragment>
       }` });
@@ -165,10 +178,18 @@ const hullMat = (col: string, w: number, bias = 0) => {
 
 // ---------------- geometry helpers ----------------
 export const SPH = new THREE.SphereGeometry(1, 36, 24);
+/** give vertices that share a place one shared normal. A sphere or lathe has a seam of doubled vertices; after
+ *  computeVertexNormals the two sides point apart, and the ink hull (pushed out along the normal) cracks open there */
+const weldNormals = (geo: THREE.BufferGeometry) => {
+  const p = geo.attributes.position, n = geo.attributes.normal, sum = new Map<string, number[]>(), key = (i: number) => `${Math.round(p.getX(i) * 1e4)},${Math.round(p.getY(i) * 1e4)},${Math.round(p.getZ(i) * 1e4)}`;
+  for (let i = 0; i < p.count; i++) { const k = key(i), s = sum.get(k) ?? sum.set(k, [0, 0, 0]).get(k)!; s[0] += n.getX(i); s[1] += n.getY(i); s[2] += n.getZ(i); }
+  for (let i = 0; i < p.count; i++) { const s = sum.get(key(i))!, l = Math.hypot(s[0], s[1], s[2]) || 1; n.setXYZ(i, s[0] / l, s[1] / l, s[2] / l); }
+  return geo;
+};
 export const deform = (geo: THREE.BufferGeometry, f: (p: THREE.Vector3) => void) => {
   const p = geo.attributes.position, t = new THREE.Vector3();
   for (let i = 0; i < p.count; i++) { t.fromBufferAttribute(p, i); f(t); p.setXYZ(i, t.x, t.y, t.z); }
-  geo.computeVertexNormals(); return geo;
+  geo.computeVertexNormals(); return weldNormals(geo);
 };
 const setGeo = (g: THREE.Group, geo: THREE.BufferGeometry) => { g.children.forEach((c) => { const m = c as THREE.Mesh; if (m.geometry !== geo) { if (m.geometry && m.geometry !== SPH) m.geometry.dispose(); m.geometry = geo; } }); };
 const v3 = (a: V3) => new THREE.Vector3(...a);
@@ -263,11 +284,14 @@ export const PROPS: Record<string, PropDef> = {
 
 // ---------------- the builder ----------------
 export const buildCharacter = (D: Design): Character => {
-  const B = D.body, R = B.headR, line = D.colors.line ?? "#2a2230", shadeOf = D.shadeOf ?? shadeDefault, inkW = D.ink ?? 0.0026, soft = D.soft ?? 0, bias = D.inkBias ?? 0;
+  const B = D.body, R = B.headR, line = D.colors.line ?? "#2a2230", shadeOf = D.shadeOf ?? shadeDefault, inkW = D.ink ?? 0.0026, soft = D.soft ?? 0, bias = D.inkBias ?? 0, world = !!D.inkWorld;
   const toon = (hex: string, k = 0.78) => toonMat(hex, shadeOf(hex, k), soft);
+  const lineCol = new THREE.Color(line);
   const inked = (geo: THREE.BufferGeometry, mat: THREE.Material, pos?: V3, scl?: V3, ink = true, solid = true) => {
     const g = new THREE.Group(), m = new THREE.Mesh(geo, mat); m.userData.solid = solid;
-    g.add(m); if (ink) g.add(new THREE.Mesh(geo, hullMat(line, inkW, bias)));
+    // a part already filled with the line colour (ink hands, ink shoes) needs no hull: a thick one only saws into what it touches
+    const isLine = (mat as any).uniforms?.uBase?.value?.equals?.(lineCol);
+    g.add(m); if (ink && !isLine) g.add(new THREE.Mesh(geo, hullMat(line, inkW, bias, world)));
     if (pos) g.position.set(...pos); if (scl) g.scale.set(...scl);
     return g;
   };
@@ -282,14 +306,16 @@ export const buildCharacter = (D: Design): Character => {
   const tBot = -0.03, tTop = B.shY + B.torsoTop - B.hipY, prof: THREE.Vector2[] = [new THREE.Vector2(0.001, tBot - 0.004)];
   for (let i = 0; i <= 16; i++) { const t = i / 16; prof.push(new THREE.Vector2(Math.max(B.torsoW * shape(t), 0.008), tBot + t * (tTop - tBot))); }
   prof.push(new THREE.Vector2(0.001, tTop + 0.008));
-  const torsoGeo = new THREE.LatheGeometry(prof, 40); torsoGeo.scale(1, 1, B.torsoD / B.torsoW); torsoGeo.computeVertexNormals();
-  chest.add(inked(torsoGeo, top));
+  const back = D.bodyBack ?? 0, backY: [number, number] = [tBot + 0.5 * (tTop - tBot), tBot + 0.8 * (tTop - tBot)], torsoM = back ? toonMat(D.colors.top, shadeOf(D.colors.top, 0.78), soft, back, backY) : top;
+  const torsoGeo = new THREE.LatheGeometry(prof, 40); torsoGeo.scale(1, 1, B.torsoD / B.torsoW); torsoGeo.computeVertexNormals(); weldNormals(torsoGeo);
+  const torsoG = inked(torsoGeo, torsoM); chest.add(torsoG);
+  if (back && torsoG.children[1]) (torsoG.children[1] as THREE.Mesh).material = hullMat(line, inkW, bias, world, back, backY);
   if (D.torsoFront) {
-    const c = document.createElement("canvas"); c.width = 256; c.height = Math.round(256 * (tTop - tBot) / (2 * B.torsoW));
+    const c = document.createElement("canvas"); c.width = DRAW_PX; c.height = Math.round(DRAW_PX * (tTop - tBot) / (2 * B.torsoW));
     const g = c.getContext("2d")!, k = c.width / (2 * B.torsoW);
     g.setTransform(k, 0, 0, k, c.width / 2, (tTop - (B.shY - B.hipY)) * k); D.torsoFront(g, B);
-    const tex = new THREE.CanvasTexture(c); tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = 4;
-    chest.add(new THREE.Mesh(frontPatch(torsoGeo, -B.torsoW, B.torsoW, tBot, tTop, 0.05), decalMat(tex, D.colors.top, shadeOf(D.colors.top, 0.78), true, soft)));
+    const tex = new THREE.CanvasTexture(c); tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = 16;
+    chest.add(new THREE.Mesh(frontPatch(torsoGeo, -B.torsoW, B.torsoW, tBot, tTop, 0.05), decalMat(tex, D.colors.top, shadeOf(D.colors.top, 0.78), true, soft, back, backY)));
   }
   // ---- neck + head (pivot at the neck) ----
   const neck = new THREE.Group(); neck.position.y = B.neckY - B.hipY; chest.add(neck);
@@ -302,10 +328,10 @@ export const buildCharacter = (D: Design): Character => {
   // face texture
   let drawFace = (_p: Pose3) => {};
   if (D.face) {
-    const [x0, x1, y0, y1] = D.face.bounds ?? [-1.06, 1.06, -1.3, 0.85], cv = document.createElement("canvas"), px = D.face.px ?? 768;
+    const [x0, x1, y0, y1] = D.face.bounds ?? [-1.06, 1.06, -1.3, 0.85], cv = document.createElement("canvas"), px = D.face.px ?? DRAW_PX;
     cv.width = px; cv.height = Math.round(px * (y1 - y0) / (x1 - x0));
-    const tex = new THREE.CanvasTexture(cv); tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = 4;
-    head.add(new THREE.Mesh(frontPatch(headGeo, x0 * R, x1 * R, y0 * R, y1 * R, 0.12, 1.003), decalMat(tex, D.colors.skin, shadeOf(D.colors.skin, 0.88), false)));
+    const tex = new THREE.CanvasTexture(cv); tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = 16;
+    head.add(new THREE.Mesh(frontPatch(headGeo, x0 * R, x1 * R, y0 * R, y1 * R, 0.12, 1.0), decalMat(tex, D.colors.skin, shadeOf(D.colors.skin, 0.88), false)));
     const FS = D.face.style, draw = FS ? (g: CanvasRenderingContext2D, p: Pose3) => paintFace(g, FS, resolveFace(p)) : D.face.draw!;
     const keyOf = D.face.key ?? (FS ? (p: Pose3) => faceKey(resolveFace(p)) : (p: Pose3) => [p.expr, p.lid, p.look, p.lookY].map((x) => (typeof x === "number" ? Math.round(x * 20) / 20 : x)).join("|"));
     let last: string | null = null;
@@ -324,7 +350,7 @@ export const buildCharacter = (D: Design): Character => {
     for (const k of FX_KEYS) {
       const v = fx[k]; let sp = fxSprites[k];
       if (v <= 0.01) { if (sp) sp.visible = false; continue; }
-      if (!sp) { const c = document.createElement("canvas"); c.width = c.height = 256; drawFx(k, c.getContext("2d")!, line);
+      if (!sp) { const c = document.createElement("canvas"); c.width = c.height = 512; drawFx(k, c.getContext("2d")!, line);
         const tx = new THREE.CanvasTexture(c); tx.colorSpace = THREE.SRGBColorSpace;
         sp = fxSprites[k] = new THREE.Sprite(new THREE.SpriteMaterial({ map: tx, transparent: true, depthWrite: false })); head.add(sp); }
       const S = FX_SPOT[k], pop = 0.6 + 0.4 * Math.min(1, v);
@@ -334,7 +360,9 @@ export const buildCharacter = (D: Design): Character => {
   // ---- limbs, hands, feet ----
   const tube = (m: THREE.Material) => inked(new THREE.BufferGeometry(), m);
   const arms = [tube(sleeve), tube(sleeve)], legs = [tube(pantsM), tube(pantsM)], shins = D.shorts ? [tube(skin), tube(skin)] : [];
-  arms.forEach((a) => chest.add(a)); legs.forEach((l) => pelvis.add(l)); shins.forEach((l) => pelvis.add(l));
+  // a round cap on each shoulder: the arm tube is open-ended, and its flat end shows where the arm starts beside the body
+  const armCaps = [0, 1].map(() => inked(new THREE.SphereGeometry(B.armR, 12, 8), sleeve));
+  arms.forEach((a) => chest.add(a)); armCaps.forEach((c) => chest.add(c)); legs.forEach((l) => pelvis.add(l)); shins.forEach((l) => pelvis.add(l));
   const hands = [new THREE.Group(), new THREE.Group()], feet = [new THREE.Group(), new THREE.Group()];
   hands.forEach((h) => chest.add(h)); feet.forEach((f, i) => { pelvis.add(f); f.add((D.shoe ?? defaultShoe)(K, i ? 1 : -1)); });
   const handKit = { ...defaultHands, ...(D.hands ?? {}) }, handShape = ["", ""];
@@ -451,6 +479,7 @@ export const buildCharacter = (D: Design): Character => {
       const { arm, leg } = ch[i];
       const S = shoulder(s), E = S.clone().addScaledVector(arm.d, B.upArm * arm.st), H = E.clone().addScaledVector(arm.d2, B.foreArm * arm.st);
       const armCurve = new THREE.CatmullRomCurve3([S.clone().addScaledVector(arm.d, -B.armR * 0.6), S, E, H], false, "centripetal");
+      armCaps[i].position.copy(S).addScaledVector(arm.d, -B.armR * 0.6);
       setGeo(arms[i], flare(new THREE.TubeGeometry(armCurve, 28, B.armR, 12, false), armCurve, B.sleeveFlare ?? 1, B.sleeveFrom ?? 0.5));
       const hs: Hand = (i ? p.handR : p.handL) ?? "open";
       if (handShape[i] !== hs) { hands[i].clear(); hands[i].add(handKit[hs](K, s)); handShape[i] = hs; }

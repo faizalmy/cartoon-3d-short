@@ -15,6 +15,8 @@ The test sheets are built by `scripts/toon3dsheet.ts`. Each page is the file nam
 | `?p=loop` | a 64-frame motion loop |
 | `?p=ricks` | the Ricks Clips build: turntable, four people, 12 poses |
 | `?p=ricksdbg` | heads-tall check for the Ricks builds |
+| `?p=acting` | face acting: 129 frames of one character, plus self-checks |
+| `?p=temper` | the five resting faces across 12 emotions |
 | `?p=faces` | the face engine: 24 emotions on two styles, a blend strip, talk over an emotion, film-size faces |
 | `?p=sticker` | PARKED: the sticker-chibi build (not in use) |
 | `?p=hair` | the hair engine: 12 hairstyles from the front and back, and one style through 12 poses (hanging, sway, lift) |
@@ -23,11 +25,11 @@ Build and screenshot the sheets from the project root (headless Chrome needs Swi
 
 ```bash
 mkdir -p out/toon3d && echo '<html><body style="margin:0"><script src="sheet.js"></script></body></html>' > out/toon3d/index.html
-npx esbuild scripts/toon3dsheet.ts --bundle --format=iife --outfile=out/toon3d/sheet.js
+node_modules/.bin/esbuild scripts/toon3dsheet.ts --bundle --format=iife --outfile=out/toon3d/sheet.js
 "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome" --headless=new --use-angle=swiftshader --enable-unsafe-swiftshader --hide-scrollbars --allow-file-access-from-files --user-data-dir=/private/tmp/claude-501/chrome-3d --window-size=4320,2240 --virtual-time-budget=30000 --screenshot=out/toon3d/designs.png "file://$PWD/out/toon3d/index.html?p=designs"
 ```
 
-Window sizes: `turn` is 3240x1680, `poses` is 3600x3360 and `loop` is 2880x4480. The loop is a sprite grid of 360x560 cells; slice it into frames and join them with ffmpeg at 16 fps.
+Window sizes: `turn` is 2880x1680, `poses` is 3600x3360 and `loop` is 2880x4480. The loop is a sprite grid of 360x560 cells; slice it into frames and join them with ffmpeg at 16 fps.
 
 ## Use
 
@@ -199,3 +201,31 @@ The engine and the poses never change for a new design.
   - Hands are mittens with no fingers on chibi and Ricks (sticker has fingers).
   - Hair sway is pose-driven, not physics: on a high `hairLift` a twintail can stick out flat.
   - The robe skirt lets a thigh poke through in kneel and kick.
+
+## Face acting (`acting3d.ts`, 2026-11-25)
+
+Rules measured from two reference Shorts: `~/Social/reports/research/2026-11-25-ricksclips-face-acting.md`.
+
+The narrator talks; the characters only act, so nothing here reads the voice.
+
+Per frame: `ch.pose(layer3(bodyPose, perform({ f, beats: [[0, "neutral"], [27, "happy"]], mouths: [[8, 24]], eyes: [[92, 100, eyes.roll]], seed: 3 })))`.
+
+- `beats` are `[frame, emotion]`. The face swaps in one frame, with a 2-frame blink just before it.
+- `mouths` are `[from, to]` frame spans where the mouth keeps changing (`chatter`: a new shape every 2 frames). Outside them the emotion's own mouth shows, with a small change every 4 frames. Strip the `cycles3.talk` mouth flap (`face: undefined`) when you use the talk arms.
+- `blink`, `eyes.roll / glance / dart / gaze` and `alive` (the head that never stops) also work alone. Give each character its own `seed`.
+- All of it goes through `Pose3.face`, so it works over `mix3` and `act3` poses (the acting page checks this).
+- Resting face: `ricksDesign({ ..., temper: "smug" | "bored" | "stern" | "cheerful" | "nervous" })`.
+- Test pages: `?p=acting` (4320x6160, 129 frames, prints "checks ok") and `?p=temper` (4320x3360). Slice the acting grid into frames and join at 30 fps.
+- Sharpness: add `&k=3` to any page to render cells at 1080x1680 (film size). The acting page then takes `&a=0&b=16` for a frame range (4 columns, window 4320x6720 per 16 frames). Judge sharpness only at this size; the small sheets are soft because they are small. Every design draws its face and clothes front at 2048 px by default (`DRAW_PX`); `face.px` overrides the face only (the clothes front always uses `DRAW_PX`; FX sprites stay 512 px). Not yet run in a film with many characters: each face is about 16 MB per upload and re-uploads when the expression changes.
+- Not built yet: listener reactions and body beats.
+
+## The drawn-card look (Ricks build, 2026-11-26)
+
+Design fields in `toon3d.ts` that make a 3D model read as a drawn card:
+
+- `inkWorld: true` with `ink` in metres: the line scales with the character. Without it `ink` is a share of the distance and the line keeps one width on screen, which balloons in wide shots when the line is bold.
+- `inkBias`: heavier line on the shadow side.
+- A part filled with the line colour (ink limbs, ink hands, ink shoes) gets no outline. A bold outline on a thin part turns it into a fat tube and saws into what it touches.
+- `bodyBack` (metres): the top of the torso sits further back in depth only; the picture does not move. The push grades in over the upper half of the torso (0.5 to 0.8 of its height), so the head keeps its full outline under the chin. It needs about torso depth + 0.1 m (the inner edge of the head's outline sits about 0.1 m behind the head centre). Never push the legs or the whole torso: a pushed part sinks behind any floor, seat or desk edge it touches. Put the shoulders on the torso's edge (`shW` = `torsoW`): further in, hanging arms show as stubs over the shirt; further out, a raised arm floats off the body.
+- `deform` welds the normals of doubled seam vertices. Any new geometry that gets an ink hull after `computeVertexNormals` needs `weldNormals`, or the outline cracks along the seam.
+- Known limits: an arm behind the back can show over the torso near its edge, and in 3/4 views the far shoulder shows as a small ink dot on the torso's edge (both come from the depth push); the depth push is not yet tested in a film with lens blur or depth passes; the bowler brim draws as a thin line; from the side and back the hair edge on the cheek is jagged with thin pale lines (the hair shell's tucked flap crossing the skull; a meridian-snap rewrite on 2026-11-26 flattened the fringe and was reverted).

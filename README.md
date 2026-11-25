@@ -24,13 +24,17 @@ Two character systems ship with it.
 |---|---|
 | ![designs](assets/designs.png) | ![poses](assets/poses.png) |
 
-The default design is `ricksDesign`. It stands 3.5 heads tall. It has a round deadpan head, a bean torso, thin ink limbs and plum ink that is heavier on the shadow side:
+The default design is `ricksDesign`. It stands 3.5 heads tall. It has a round deadpan head with a bold smooth outline that runs under the chin, a bean torso, drawn ink-line limbs with dot hands, and plum ink that is heavier on the shadow side:
 
 ![ricks build](assets/ricks.png)
 
 The face engine draws 60 named emotions from one blendable face state, with head FX (sweat, anger, "?", "!", sparkles, hearts, zzz):
 
 ![faces](assets/faces.png)
+
+Faces act without any voice data (`acting3d.ts`): one-frame emotion swaps, blinks, eye moves, a mouth that keeps changing and a head that never stops. Each character can have its own resting face:
+
+![resting faces](assets/temper.png)
 
 The hair engine builds hair from one spec (a cap with bang points, side curtains, a short, bob or long back, tails, buns, a braid and more). Hanging pieces fall toward the ground as the head turns, nods or falls.
 

@@ -4,14 +4,17 @@
 import * as THREE from "three";
 import { buildCharacter, Character, Pose3, mix3, layer3 } from "../src/videos/bank/toon3d/toon3d";
 import { POSES3, PoseName3, cycles3, act3 } from "../src/videos/bank/toon3d/poses3d";
-import { ricksDesign, Ricks } from "../src/videos/bank/toon3d/designs3d";
+import { ricksDesign, Ricks, TEMPERS } from "../src/videos/bank/toon3d/designs3d";
+import { perform, chatter, blink, eyes, MOUTHS } from "../src/videos/bank/toon3d/acting3d";
+import { resolveFace } from "../src/videos/bank/toon3d/face3d";
 import { stickerDesign, Sticker } from "../src/videos/bank/toon3d/parked/designs_parked";
 
 const OFFICIAL: Ricks = { top: "#3f8f86", pants: "#3d4440", hair: { color: "#5a3b2a", style: "side" }, detail: ["collar", "buttons"], skeptic: true };
 const WORKER: Ricks = { skin: "#f5c9a0", top: "#c9473f", pants: "#34405a", hat: { color: "#f2c240", kind: "hardhat" }, detail: ["belt"] };
 const NOTE: Ricks = { top: "#e2b23c", pants: "#4a3f36", build: "stout", hat: { color: "#3a3440", kind: "bowler" }, detail: ["buttons"] };
 
-const CW = 360, CH = 560;
+// ?k=3 renders every cell 3x bigger (1080x1680: film size) to judge sharpness; the acting page takes ?a=&b= to render a frame range
+const Q = new URLSearchParams(location.search), K = +(Q.get("k") ?? 1), CW = 360 * K, CH = 560 * K;
 const r = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true, alpha: false });
 r.setPixelRatio(1); r.setSize(CW, CH); r.outputColorSpace = THREE.SRGBColorSpace;
 const scene = new THREE.Scene(); scene.background = new THREE.Color("#c9dbe6");
@@ -157,6 +160,32 @@ if (p === "faces") {
   ([["sticker", st2, 0, 1.0], ["sticker 3/4", st2, 35, 1.0], ["ricks", show("fr", () => buildCharacter(ricksDesign(RK))), 0, 1.05], ["ricks 3/4", null, 35, 1.05]] as const).forEach(([n, ch0, yw, ty], i) => {
     const ch1 = ch0 ?? show("fr", () => buildCharacter(ricksDesign(RK))); if (ch0) show(n.startsWith("sticker") ? "fs" : "fr", () => ch0);
     ch1.pose({ expr: i % 2 ? "laugh" : "smug" }); shoot(yw, 4, 3.2, ty); cell((7 + i) * CW, 4 * CH, `${n} film size`); });
+}
+if (p === "acting") {
+  // one character, 129 frames at 30 fps, one cell per frame: slice the grid and join with ffmpeg
+  const N = 129, A0 = +(Q.get("a") ?? 0), B0 = Math.min(N, +(Q.get("b") ?? N)), cols = K > 1 ? 4 : 12, k = ch({ ...OFFICIAL, skeptic: false, temper: "smug" });
+  out.width = CW * cols; out.height = CH * Math.ceil((B0 - A0 + (K > 1 ? 0 : 1)) / cols); g.fillStyle = "#c9dbe6"; g.fillRect(0, 0, out.width, out.height);
+  const beats: [number, string][] = [[0, "neutral"], [27, "happy"], [92, "deadpan"], [100, "suspicious"]];
+  for (let f = A0; f < B0; f++) {
+    const body = { ...cycles3.talk(f / 26), face: undefined, tilt: undefined, nod: undefined };
+    k.pose(layer3(body, perform({ f, beats, mouths: [[8, 24], [30, 62], [104, 126]], seed: 3, eyes: [[92, 100, eyes.roll]] }))); shoot(12, 3, 2.5, 1.34);
+    cell(((f - A0) % cols) * CW, Math.floor((f - A0) / cols) * CH);
+  }
+  // self-check: no chatter outside its span, shapes never repeat, every shape clears the glyph, a blink sits before a beat and survives a blended face
+  const bad: string[] = [];
+  if (perform({ f: 26, mouths: [[8, 24]] }).face!.mouthOpen !== undefined && perform({ f: 26, mouths: [[8, 24]] }).face!.teeth) bad.push("mouth outside its span");
+  if (Object.values(MOUTHS).some((m) => m.mouthGlyph !== "")) bad.push("glyph");
+  for (let f = 2; f < 200; f += 2) if (JSON.stringify({ ...chatter(f), mouthOpen: 0 }) === JSON.stringify({ ...chatter(f - 2), mouthOpen: 0 })) bad.push("same shape twice at " + f);
+  if (!blink(26, { at: [27] }) || blink(27, { at: [27], seed: 99 }) && !blink(27, { seed: 99 })) bad.push("blink");
+  if (resolveFace(layer3(mix3({ expr: "smile" }, { expr: "shock" }, 0.5, k), { face: { eyeOpen: 0 } })).eyeOpen !== 0) bad.push("blink lost on a mixed face");
+  if (resolveFace(layer3(mix3({ expr: "smile" }, { expr: "shock" }, 0.5, k), perform({ f: 0, beats: [[0, "sad"]] }))).browOut !== 4) bad.push("beat lost on a mixed face");
+  if (blink(27, { seed: 3, at: [27] })) bad.push("blink chained");
+  label(bad.length ? "CHECK FAILED: " + bad.join("; ") : "checks ok", (N % cols) * CW + 10, Math.floor(N / cols) * CH + 40);
+}
+if (p === "temper") { // each resting face across 12 emotions, extremes included
+  const EM = ["neutral", "smile", "grin", "laugh", "smug", "sad", "angry", "furious", "shock", "scared", "sleepy", "wink"], TS = [undefined, ...Object.keys(TEMPERS)] as (keyof typeof TEMPERS | undefined)[];
+  out.width = CW * 12; out.height = CH * TS.length; g.fillStyle = "#c9dbe6"; g.fillRect(0, 0, out.width, out.height);
+  TS.forEach((t, ri) => { const k = ch({ ...OFFICIAL, skeptic: false, temper: t }); EM.forEach((e, i) => { k.pose({ expr: e, turn: 10 }); shoot(14, 3, 2.0, 1.52); cell(i * CW, ri * CH, i ? e : `${t ?? "none"}: ${e}`); }); });
 }
 if (p === "stickerdbg") { // heads tall = hair top / (hair top - chin)
   const lines = (["full", "sticker"] as const).map((b) => { const k = buildCharacter(stickerDesign({ hair: "#7a4630", eye: "#4f9a5e", top: "#e8b84a", pants: "#4a4a6a", style: "bob", build: b })); k.pose({});

@@ -16,6 +16,14 @@ import { hairPart } from "./hair3d";
 // widths wide, thin limbs as ink-dark strokes, ink-dot hands, ~3.5 heads tall. Plum ink heavier on the shadow side, a
 // soft lavender crescent on the face, a stronger soft gradient on clothes. Lidded deadpan eyes set close, tapered brows
 // high, a short dash mouth. No blush, no catchlights, no nose. A style, not a character: build your own cast with it.
+/** resting faces. eyeOpen only goes down: a plus would open the closed happy eyes */
+export const TEMPERS = {
+  smug: { browInR: -2.5, browOutR: -2.5, mouthSkew: 0.5, mouthCurve: 0.2, lowerLid: 0.15 },
+  bored: { eyeOpen: -0.25, browIn: 1, browInR: 1, browOut: 1, browOutR: 1, mouthCurve: -0.1 },
+  stern: { browIn: 3, browInR: 3, mouthCurve: -0.3 },
+  cheerful: { browIn: -1.5, browInR: -1.5, browOut: -1.5, browOutR: -1.5, mouthCurve: 0.4 },
+  nervous: { browIn: -2, browInR: -2, browOut: 1.5, browOutR: 1.5, mouthCurve: -0.15 },
+} satisfies Record<string, FaceStyle["bias"]>;
 export type Ricks = {
   skin?: string; top: string; pants?: string; shoes?: string; build?: "adult" | "stout" | "kid";
   hair?: { color: string; style?: "short" | "side" };
@@ -24,6 +32,8 @@ export type Ricks = {
   detail?: ("buttons" | "belt" | "collar")[];
   /** facing-side brow sits higher: a skeptical regular */
   skeptic?: boolean;
+  /** the resting face: added to every emotion, so two characters with the same expr still look different */
+  temper?: keyof typeof TEMPERS;
 };
 const RINK = "#241726";
 export const mixHex = (a: string, b: string, t: number) => {
@@ -34,17 +44,17 @@ export const mulHex = (c: string, m: [number, number, number]) => mixHex(c, c, 0
 const ricksBody = (build: Ricks["build"]): Body => {
   // adult: head 0.5 m tall (W 0.538), chin -> torso bottom 1.1 HH, legs 1.4 HH, total 3.5 HH = 1.75 m
   const bean = (r0: number) => (t: number) => t < r0 ? Math.sqrt(Math.max(0, 1 - ((r0 - t) / r0) ** 2)) : (1 - 0.42 * ((t - r0) / (1 - r0)) ** 1.8) * (t < 0.9 ? 1 : Math.cos(((t - 0.9) / 0.1) * Math.PI * 0.42));
-  if (build === "kid") return { headR: 0.258, headY: 1.13, neckY: 0.85, neckR: 0, shY: 0.8, shW: 0.12, hipY: 0.51, hipW: 0.06, torsoW: 0.185, torsoD: 0.15, torsoTop: 0.13,
-    upArm: 0.15, foreArm: 0.14, thigh: 0.235, shin: 0.232, ankleUp: 0.035, armR: 0.013, legR: 0.015, handR: 0.028, footL: 0.09, torsoShape: bean(0.42) };
+  if (build === "kid") return { headR: 0.258, headY: 1.13, neckY: 0.85, neckR: 0, shY: 0.8, shW: 0.185, hipY: 0.51, hipW: 0.06, torsoW: 0.185, torsoD: 0.15, torsoTop: 0.13,
+    upArm: 0.15, foreArm: 0.14, thigh: 0.235, shin: 0.232, ankleUp: 0.035, armR: 0.017, legR: 0.019, handR: 0.036, footL: 0.09, torsoShape: bean(0.42) };
   const stout = build === "stout";
-  return { headR: 0.269, headY: 1.5, neckY: 1.2, neckR: 0, shY: 1.12, shW: stout ? 0.17 : 0.15, hipY: 0.73, hipW: 0.07, torsoW: stout ? 0.245 : 0.215, torsoD: stout ? 0.2 : 0.17,
-    torsoTop: 0.18, upArm: 0.2, foreArm: 0.19, thigh: 0.35, shin: 0.348, ankleUp: 0.04, armR: 0.0135, legR: 0.0155, handR: 0.03, footL: 0.1, torsoShape: bean(stout ? 0.4 : 0.36) };
+  return { headR: 0.269, headY: 1.5, neckY: 1.2, neckR: 0, shY: 1.12, shW: stout ? 0.245 : 0.215, /* arms hang at the torso's sides, as drawn in the reference (shW = torsoW: wider leaves a gap at the shoulder, narrower shows arm stubs) */ hipY: 0.73, hipW: 0.07, torsoW: stout ? 0.245 : 0.215, torsoD: stout ? 0.2 : 0.17,
+    torsoTop: 0.18, upArm: 0.2, foreArm: 0.19, thigh: 0.35, shin: 0.348, ankleUp: 0.04, armR: 0.018, legR: 0.02, handR: 0.038, footL: 0.1, torsoShape: bean(stout ? 0.4 : 0.36) };
 };
 /** hair shell and low hats: base edges sit about 30 % down the head, like the reference */
 const ricksParts = (r: Ricks): Part[] => {
   const parts: Part[] = [];
   if (r.hair && !(r.hat && r.hat.kind !== "bowler")) // short hair; "side" sweeps the hairline down on one side
-    parts.push(hairPart({ color: r.hair.color, shade: 0.72, cap: { cover: 0.62, hairline: 0.42, arch: 0.22, bangs: 0, part: r.hair.style === "side" ? 1 : 0, volume: 1.05, wide: 1, sideY: 0.15, napeY: -0.45 } }));
+    parts.push(hairPart({ color: r.hair.color, shade: 0.72, cap: { cover: 0.62, hairline: 0.72, arch: 0.18, bangs: 0, part: r.hair.style === "side" ? 1 : 0, volume: 1.05, wide: 1, sideY: 0.15, napeY: -0.45 } }));
   if (r.hat) parts.push({ socket: "head", build: (k) => {
     const R = k.R, g = new THREE.Group(), c = r.hat!.color, m = k.toon(c, 0.72), half = (rr: number) => new THREE.SphereGeometry(rr, 36, 18, 0, Math.PI * 2, 0, Math.PI / 2);
     if (r.hat!.kind === "cap") {
@@ -70,10 +80,10 @@ const ricksParts = (r: Ricks): Part[] => {
  *  lid line), tapered brows 0.40 R above, a short ink mouth 0.40 R below and a little toward screen right; no blush */
 const ricksStyle = (r: Ricks): FaceStyle => ({
   ink: RINK, skin: r.skin ?? "#fbf8f4",
-  eye: { kind: "lidded", x: 0.26, y: 0, rx: 0.14, ry: 0.12, lash: 0.066, shockR: 0.21 },
+  eye: { kind: "lidded", x: 0.26, y: 0, rx: 0.1, ry: 0.15, lash: 0.058, shockR: 0.21, lid: 1.75 },
   brow: { x0: 0.1, x1: 0.43, y: -0.41, w: 0.05, taper: true },
   mouth: { x: 0.06, y: 0.4, w: 0.31, h: 0.26, lw: 0.08, inside: "#5a1e28", tongue: "#e86e78", grow: 0.35 },
-  bias: r.skeptic ? { browInR: -2.5, browOutR: -2.5 } : undefined,
+  bias: r.temper ? TEMPERS[r.temper] : r.skeptic ? { browInR: -2.5, browOutR: -2.5 } : undefined,
 });
 const ricksFront = (r: Ricks) => (g: CanvasRenderingContext2D, B: Body) => {
   const d = r.detail ?? [], W = B.torsoW; g.strokeStyle = RINK; g.lineWidth = W * 0.035; g.lineJoin = "round";
@@ -86,10 +96,10 @@ export const ricksDesign = (r: Ricks): Design => {
   const skin = r.skin ?? "#fbf8f4", pants = r.pants ?? "#3d4440";
   return {
     name: `ricks-${r.build ?? "adult"}`, body: ricksBody(r.build),
-    colors: { skin, top: r.top, sleeve: mixHex(r.top, RINK, 0.5), pants: mixHex(pants, RINK, 0.55), shoes: r.shoes ?? RINK, hand: RINK, line: RINK },
+    colors: { skin, top: r.top, sleeve: RINK, pants: RINK, /* limbs are drawn ink lines: no outline on top, so they stay thin */ shoes: r.shoes ?? RINK, hand: RINK, line: RINK },
     // face/skin (k 0.88): a faint lavender crescent; clothes: a much stronger fall-off, as measured
     shadeOf: (hex, k) => k >= 0.85 ? mulHex(hex, [0.93, 0.9, 0.97]) : mulHex(hex, [0.64, 0.6, 0.7]),
-    soft: 0.28, inkBias: 0.45, ink: 0.003,
+    soft: 0.28, inkBias: 0.35, ink: 0.02, inkWorld: true, bodyBack: 0.26, // measured on QlDPMzGmYac: a smooth line 3 % of the head width on the lit side, 6 % on the shadow side
     head: { ears: false, deform: (p, R) => {
       const h = Math.hypot(p.x, p.z), th = Math.atan2(p.y, h), n = p.y > 0 ? 1.75 : 2.3;
       const rr = (Math.abs(Math.cos(th)) ** n + Math.abs(Math.sin(th)) ** n) ** (-1 / n); // superellipse: pointed crown, full jaw

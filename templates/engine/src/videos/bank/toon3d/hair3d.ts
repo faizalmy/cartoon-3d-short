@@ -68,7 +68,8 @@ export const hairPart = (H: HairSpec): Part => ({
       let front = R * (C.hairline + C.arch * ax * ax + C.depth * f ** 1.5);
       if (C.part) front -= R * 0.2 * Math.abs(C.part) * Math.max(0, -Math.sign(C.part) * p.x / R);
       const side = R * (C.napeY + (C.sideY - C.napeY) * sm(-0.5, 0.0, fz)), minY = side + (front - side) * sm(0.05, 0.4, fz);
-      if (p.y < minY) p.y = minY + (p.y - minY) * 0.1;
+      // below the hairline the shell is a flat flap; tuck it inside the skull, or its outline shows as a second line beside the head's
+      if (p.y < minY) { p.y = minY + (p.y - minY) * 0.1; p.x *= 0.94; p.z *= 0.94; }
       p.x *= C.wide; p.z *= 0.93;
     });
     g.add(k.inked(shell, hm));

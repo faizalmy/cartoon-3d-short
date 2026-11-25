@@ -77,13 +77,31 @@ User rules that apply:
     shadow side (`inkBias`), a soft lavender crescent on faces and a stronger soft fall-off on clothes (`soft`). Hair
     shells and low hats (cap, beanie, bowler, hard hat), up to a few clothing marks (collar, buttons, belt). Sheet:
     `?p=ricks`. Any new 3D character meant to match Ricks Clips uses this build unless asked otherwise.
+  - **Drawn-card look of the Ricks build (2026-11-26, measured on a reference Short; study in
+    `~/Social/reports/research/2026-11-25-ricksclips-face-acting.md` "Character study"):**
+    - **Line:** bold and smooth, never lumpy. Set in metres on the model (`ink: 0.02`, `inkWorld`), so it scales with the
+      character. About 3 % of the head width on the lit side and 6 % on the shadow side (`inkBias: 0.35`).
+    - **Limbs and hands are drawn ink lines:** pure ink colour, so they take no outline (a part filled with the line colour
+      gets no hull). Arm radius 0.018 m, leg 0.02 m, hand dot 0.038 m (Faizal: "make the leg and hand bolder").
+    - **Stacked cards (`bodyBack: 0.26`):** the top of the torso sits 0.26 m further back in depth only (graded in over its
+      upper half), so the head keeps its full outline under the chin (Faizal: "ricksclips chin have outline"). Never push
+      the legs or the whole torso: they sink behind the floor or a seat. Shoulders sit on the torso's edge (`shW` = `torsoW`).
+    - **Forehead clear:** hairline at 0.72 R, so the brows always show. Eyes are tall ovals (0.1 R by 0.15 R) under a long lid line.
+    - **Sharp:** every design draws its face and clothes front at 2048 px by default (`DRAW_PX` in `toon3d.ts`; Faizal 2026-11-26). Judge sharpness only at film size (`&k=3` on a sheet page).
+    - **No seam cracks:** `deform` welds the normals of doubled seam vertices; without it the outline splits along the sphere seam.
+  - **Face acting (`acting3d.ts`, 2026-11-26; Faizal: "character does not talk, narrator is talking. just animate", "it keep
+    animate, not still"):** the narrator talks and characters only act, so nothing reads the voice. `perform({ f, beats,
+    mouths, eyes, seed })` gives one frame of face: emotions swap in one frame with a 2-frame blink just before, random
+    blinks, a mouth that takes a new shape every 2 frames inside the `mouths` spans, eye moves (roll, glance, dart) and a
+    head that never stops. Resting face per character: `temper` (smug, bored, stern, cheerful, nervous). Never build
+    voice-driven lip sync. Sheets `?p=acting`, `?p=temper`. Not built: listener reactions, body beats.
   - **Parked, not in use (Faizal 2026-11-25: "i want to drop chibi characters", "drop it"):** `chibiDesign` and `stickerDesign`
     (the @spirited_smile sticker build) live in `toon3d/parked/` (`designs_parked.ts`, `chibi.ts`). Do not offer or use them
     unless Faizal asks. Their studies stay filed: `~/Social/reports/research/2026-11-25-spirited-smile-style.md`,
     `2026-11-25-anime-animators.md`. Sheets `?p=sticker`, `?p=hair` still build as a check.
   - **Face engine (`face3d.ts`, 2026-11-25, Faizal: "face engine is important for emotions"):** one numeric face state
     drawn by a per-design style. There are 60 named emotions: the card kit's 45 plus 3D extras. Faces blend in `mix3`, and
-    a talk layer moves the mouth over any emotion. Head FX (sweat, anger mark, ?, !, sparkles, hearts, zzz) are sprites
+    `acting3d.ts` moves the mouth, eyes and head over any emotion. Head FX (sweat, anger mark, ?, !, sparkles, hearts, zzz) are sprites
     around the head. Ricks uses it. Sheet `?p=faces`.
   - **Hair engine (`hair3d.ts`, 2026-11-25):** one `HairSpec` builds any hairstyle on any head: a cap whose edge runs
     from the bang points to the nape, side curtains, a short, bob or long back, and extras (ponytail, twintails, buns,
