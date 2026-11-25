@@ -36,6 +36,8 @@ export type Pose3 = {
   handL?: Hand; handR?: Hand;
   /** foot pitch (deg, + = toes up) */
   footL?: number; footR?: number;
+  /** hair: sway -1..1 (side to side), lift 0..1 (jumps, wind, a spin) */
+  hairSway?: number; hairLift?: number;
   /** face (passed to the design's face drawing): expression name, lids 0..1, eyes left/right and up/down -1..1 */
   expr?: string; lid?: number; look?: number; lookY?: number;
   /** face engine (designs with a face style): any FaceState field over the expr preset; head FX around the head */
@@ -62,12 +64,15 @@ export type Skirt = { color: string; waist: number; hem: number; flare: number; 
 export type Kit = {
   D: Design; B: Body; R: number;
   toon: (hex: string, k?: number) => THREE.Material;
-  inked: (geo: THREE.BufferGeometry, mat: THREE.Material, pos?: V3, scl?: V3, ink?: boolean) => THREE.Group;
+  /** solid = false keeps a piece out of the ground scan (hair strands that swing, capes) */
+  inked: (geo: THREE.BufferGeometry, mat: THREE.Material, pos?: V3, scl?: V3, ink?: boolean, solid?: boolean) => THREE.Group;
   deform: (geo: THREE.BufferGeometry, f: (p: THREE.Vector3) => void) => THREE.BufferGeometry;
   SPH: THREE.SphereGeometry;
 };
 export type Socket = "head" | "neck" | "chest" | "pelvis" | "handL" | "handR" | "root";
-export type Part = { socket: Socket; build: (k: Kit) => THREE.Object3D };
+/** update (optional) runs every pose, after the spine and head are placed: hair that hangs and sways, anything that
+ *  follows the pose. It must be a pure function of the pose (renders run out of order) */
+export type Part = { socket: Socket; build: (k: Kit) => THREE.Object3D; update?: (o: THREE.Object3D, p: Pose3, k: Kit) => void };
 export type Design = {
   name: string;
   body: Body;
@@ -260,8 +265,8 @@ export const PROPS: Record<string, PropDef> = {
 export const buildCharacter = (D: Design): Character => {
   const B = D.body, R = B.headR, line = D.colors.line ?? "#2a2230", shadeOf = D.shadeOf ?? shadeDefault, inkW = D.ink ?? 0.0026, soft = D.soft ?? 0, bias = D.inkBias ?? 0;
   const toon = (hex: string, k = 0.78) => toonMat(hex, shadeOf(hex, k), soft);
-  const inked = (geo: THREE.BufferGeometry, mat: THREE.Material, pos?: V3, scl?: V3, ink = true) => {
-    const g = new THREE.Group(), m = new THREE.Mesh(geo, mat); m.userData.solid = true;
+  const inked = (geo: THREE.BufferGeometry, mat: THREE.Material, pos?: V3, scl?: V3, ink = true, solid = true) => {
+    const g = new THREE.Group(), m = new THREE.Mesh(geo, mat); m.userData.solid = solid;
     g.add(m); if (ink) g.add(new THREE.Mesh(geo, hullMat(line, inkW, bias)));
     if (pos) g.position.set(...pos); if (scl) g.scale.set(...scl);
     return g;
@@ -382,7 +387,8 @@ export const buildCharacter = (D: Design): Character => {
   };
   // ---- parts (hair, hats, accessories) on sockets ----
   const sockets: Record<Socket, THREE.Object3D> = { root, head, neck, chest, pelvis, handL: hands[0], handR: hands[1] };
-  for (const pt of D.parts ?? []) sockets[pt.socket].add(pt.build(K));
+  const partObjs: [Part, THREE.Object3D][] = [];
+  for (const pt of D.parts ?? []) { const o = pt.build(K); sockets[pt.socket].add(o); partObjs.push([pt, o]); }
   // ---- props ----
   const propGrp = new THREE.Group(); chest.add(propGrp);
   const propKit = { ...PROPS, ...(D.props ?? {}) }; let propKey = "";
@@ -466,6 +472,7 @@ export const buildCharacter = (D: Design): Character => {
       propGrp.position.copy(def.two ? HL.clone().add(HR).multiplyScalar(0.5) : HR); propGrp.position.z += def.dz ?? 0.025;
     }
     drawFace(p); placeFx(p);
+    root.updateMatrixWorld(true); for (const [pt, o] of partObjs) pt.update?.(o, p, K);
     // ground: the lowest solid point touches y = 0, then the lift
     if (p.ground !== false) { root.position.y = 0; root.position.y = (p.y ?? 0) - lowest(); }
   };
@@ -484,7 +491,7 @@ export const buildCharacter = (D: Design): Character => {
 
 // ---------------- mixing ----------------
 const lerp = (a: number, b: number, t: number) => a + (b - a) * t;
-const NUM = ["x", "y", "z", "yaw", "pitch", "roll", "sq", "lean", "side", "twist", "nod", "tilt", "turn", "footL", "footR", "lid", "look", "lookY"] as const;
+const NUM = ["x", "y", "z", "yaw", "pitch", "roll", "sq", "lean", "side", "twist", "nod", "tilt", "turn", "footL", "footR", "lid", "look", "lookY", "hairSway", "hairLift"] as const;
 /** blend two poses (t may overshoot past 1 for a settle). Pass the character so IK limbs blend as angles */
 export const mix3 = (a0: Pose3, b0: Pose3, t: number, ch?: Character): Pose3 => {
   const a = ch ? ch.fk(a0) : a0, b = ch ? ch.fk(b0) : b0, o: Pose3 = {};

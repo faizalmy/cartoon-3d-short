@@ -117,6 +117,26 @@ if (p === "sticker") {
   pick.forEach((n, i) => { k.pose({ ...(POSES3[n] as Pose3), prop: n === "carry" ? "box" : undefined, expr: n === "facepalm" ? "sad" : n === "cheer" ? "laugh" : n === "fallBack" ? "shock" : n === "crossArms" ? "smug" : "neutral" });
     shoot(28, 8, 5.0, 0.85); cell(i * CW, 3 * CH, n); });
 }
+if (p === "hair") {
+  // the hair engine: 12 hairstyles at 3/4 and from the back, then hanging and sway on long hair through poses
+  const base: Sticker = { hair: "#5b3a6a", tips: "#f2a65a", eye: "#3f7ab5", top: "#e9e2d0", accent: "#3f7ab5", skirt: "#6a8f5a", cuffs: "#3a2f3a", pants: "#4a4a6a", style: "bob" };
+  const HS: [string, Partial<Sticker>][] = [["bob", { style: "bob" }], ["spiky", { style: "spiky", hair: "#2e2a4a", tips: "#7fd6c2" }], ["buns", { style: "buns", hair: "#d99a4e", tips: "#f2d27a" }],
+    ["ponytail", { style: "ponytail", hair: "#b8452e" }], ["twintails", { style: "twintails", hair: "#3a6ab0", tips: "#a8e0f0" }], ["long", { style: "long", hair: "#1e1c26" }],
+    ["braid", { style: "braid", hair: "#c9a24e" }], ["straight fringe", { style: "bob", hair: "#2a2a2a", tips: undefined, hairSpec: { cap: { cover: 0.72, hairline: 0.38, arch: 0.15, bangs: 0, wide: 1.06 } } }],
+    ["side part long", { style: "long", hair: "#7a4630", hairSpec: { cap: { cover: 0.62, hairline: 0.3, arch: 0.3, bangs: 3, depth: 0.2, part: 1, wide: 1.06 } } }],
+    ["top bun", { style: "bob", hair: "#4a2e24", hairSpec: { back: "short", sides: undefined, extras: [{ kind: "bun" }] } }],
+    ["ahoge + locks", { style: "bob", hair: "#e0c060", tips: "#f08a6a", hairSpec: { back: "short", sides: undefined, extras: [{ kind: "ahoge" }, { kind: "sidelock", side: -1 }, { kind: "sidelock", side: 1 }] } }],
+    ["curl + twintails", { style: "twintails", hair: "#e67fb0", tips: "#ffffff", curl: true }]];
+  out.width = CW * 12; out.height = CH * 3; g.fillStyle = "#c9dbe6"; g.fillRect(0, 0, out.width, out.height);
+  HS.forEach(([n, o], i) => { const k = show("h" + i, () => buildCharacter(stickerDesign({ ...base, ...o }))); k.pose({ expr: "smile" });
+    shoot(35, 4, 2.4, 1.3); cell(i * CW, 0, n); shoot(160, 6, 2.4, 1.3); cell(i * CW, CH, n + " back"); });
+  // hanging: the pieces fall toward world-down from the head's rotation; sway and lift are pose channels
+  const k = show("hang", () => buildCharacter(stickerDesign({ ...base, style: "twintails", hair: "#3a6ab0", tips: "#a8e0f0", hairSpec: { back: "long", backLen: 2.0 } })));
+  const HP: [string, Pose3][] = [["stand", {}], ["nod 35", { nod: 35 }], ["lean 45", { lean: 45, nod: 10 }], ["tilt 25", { tilt: 25 }], ["sway -1", { hairSway: -1 }], ["sway +1", { hairSway: 1 }],
+    ["jump + lift", { ...cycles3.jump(0.5, k), hairLift: 1 }], ["fallBack", POSES3.fallBack as Pose3], ["sit", POSES3.sit as Pose3], ["lie", (POSES3 as any).lie ?? { pitch: -90 }],
+    ["walk 0.25", { ...cycles3.walk(0.25), hairSway: Math.sin(0.25 * 2 * Math.PI) * 0.5, yaw: 60 }], ["cheer", { ...(POSES3.cheer as Pose3), expr: "joy" }]];
+  HP.forEach(([n, ps], i) => { k.pose({ expr: "smile", ...ps }); shoot(i < 6 ? 30 : 40, 6, 5.0, 0.85); cell(i * CW, 2 * CH, n); });
+}
 if (p === "faces") {
   // the face engine: 24 emotions with their head FX on two styles, a blend strip, talk over an emotion, film-size faces
   const EM = ["neutral", "happy", "smile", "grin", "laugh", "joy", "smug", "wink", "cheeky", "sad", "cry", "sob",

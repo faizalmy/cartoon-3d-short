@@ -17,6 +17,7 @@ The test sheets are built by `scripts/toon3dsheet.ts`. Each page is the file nam
 | `?p=ricksdbg` | heads-tall check for the Ricks builds |
 | `?p=faces` | the face engine: 24 emotions on two styles, a blend strip, talk over an emotion, film-size faces |
 | `?p=sticker` | the sticker-chibi build: turntable, three people, a face row, 12 poses |
+| `?p=hair` | the hair engine: 12 hairstyles from the front and back, and one style through 12 poses (hanging, sway, lift) |
 
 Build and screenshot the sheets from the project root (headless Chrome needs SwiftShader for WebGL; `--disable-gpu` gives a blank canvas):
 
@@ -93,6 +94,24 @@ Faces are one numeric state, drawn by a per-design style, so emotions blend and 
 
   The old `face: { draw }` path still works; chibi and bean use it.
 
+## The hair engine (`hair3d.ts`)
+
+One data spec builds any hairstyle on any head, sized by the head radius. Add it as a part: `parts: [hairPart(spec)]`.
+
+```ts
+hairPart({ color: "#6b3f2a", tips: "#e8875a",
+  cap: { hairline: 0.3, bangs: 4, depth: 0.24, part: 0 },   // forehead height, bang points, how far they drop, side part -1..1
+  sides: { len: 0.9 },                                      // curtains past the cheeks
+  back: "bob",                                              // short | bob | long (backLen sets the long length)
+  extras: [{ kind: "curl" }, { kind: "ponytail", len: 2 }] })
+```
+
+- **The cap** covers the skull. Its lower edge runs from the hairline and bang points at the front, down beside the face (`sideY`), to the nape (`napeY`), so the back of the head is never bald. `bangs: 0` is a straight fringe; `volume` and `wide` size the shell.
+- **Extras:** `ponytail`, `twintails`, `buns`, `bun` (top), `braid`, `sidelock`, `curl`, `ahoge`, `spikes`. `tips` colours the ends of every hanging piece.
+- **Hanging pieces** (tails, braids, long backs, side locks) fall toward world-down from the head's own rotation, so hair hangs right when the character nods, leans, lies or falls.
+- **Motion:** the pose channels `hairSway` (−1..1, swing sideways) and `hairLift` (0..1, rises on a jump or a fall) move them. Both blend in `mix3`. They are pure functions of the pose with no springs, so render chunks agree; key them with the action (a turn, a landing).
+- **Ricks and sticker use it.** `stickerDesign({ style })` maps its seven styles to specs, or takes `hairSpec` for a custom one.
+
 ## The Ricks Clips build (standard: 3.5 heads)
 
 `ricksDesign(r)` matches the measured Ricks Clips characters (`references/reports/characters.md`). Adults stand **3.5 heads tall** (head 0.5 m, 1.75 m), `build: "stout"` is the same height and wider, and `build: "kid"` is 2.85 heads. Options: `skin`, `top`, `pants`, `shoes`, `hair: { color, style: "short" | "side" }`, `hat: { color, kind: "cap" | "beanie" | "bowler" | "hardhat" }`, `detail: ["collar", "buttons", "belt"]` and `skeptic` (the facing-side brow sits higher). Faces: `neutral` (lidded deadpan, the default), `stern`, `smug`, `smile`, `grin`, `laugh`, `sad`, `nervous` and `shock`. Check the height with `?p=ricksdbg`.
@@ -165,9 +184,11 @@ The engine and the poses never change for a new design.
 
 ## Status (2026-11-25)
 
-- **Built:** the engine, about 60 poses, the cycles, and five designs (chibi, tall, bean, ricks, sticker). Tested on the turn, poses, designs, loop, ricks and sticker sheets only.
+- **Built:** the engine, about 60 poses, the cycles, and five designs (chibi, tall, bean, ricks, sticker), the face engine and the hair engine. Tested on the turn, poses, designs, loop, ricks, sticker, faces and hair sheets only.
 - **Not yet used in a rendered film:** the first one is the US immigrants film. Expect fixes there to come back here.
 - **Known gaps:**
   - Lying face-down needs a camera clear of the head.
   - There is no back-of-head face drawing.
-  - Hands are mittens with no fingers.
+  - Hands are mittens with no fingers on chibi, bean and Ricks (sticker has fingers).
+  - Hair sway is pose-driven, not physics: on a high `hairLift` a twintail can stick out flat.
+  - The robe skirt lets a thigh poke through in kneel and kick.

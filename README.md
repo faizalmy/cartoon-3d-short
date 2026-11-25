@@ -36,6 +36,10 @@ The face engine draws 60 named emotions from one blendable face state, with head
 
 ![faces](assets/faces.png)
 
+The hair engine builds any hairstyle from one spec (bangs, side curtains, a short, bob or long back, ponytail, twintails, buns, braid, curl and more). Tails and long hair hang toward the ground as the head turns, nods or falls, and they sway and lift with the pose:
+
+![hair](assets/hair.png)
+
 A short motion loop is in `assets/loop.mp4`.
 
 ## Install

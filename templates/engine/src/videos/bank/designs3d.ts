@@ -11,6 +11,7 @@
 import * as THREE from "three";
 import { Body, Design, Kit, Part, Pose3, Hand, FaceStyle, defaultHands, lighten, shadeDefault } from "./toon3d";
 import { Chibi, ChibiExpr, drawChibiFace } from "./chibi";
+import { HairSpec, hairPart } from "./hair3d";
 
 const SU = 0.00216; // the 2D card's design unit in metres (1000 units = 2.16 m)
 const LINE = "#2a2230";
@@ -175,15 +176,8 @@ const ricksBody = (build: Ricks["build"]): Body => {
 /** hair shell and low hats: base edges sit about 30 % down the head, like the reference */
 const ricksParts = (r: Ricks): Part[] => {
   const parts: Part[] = [];
-  if (r.hair && !(r.hat && r.hat.kind !== "bowler")) parts.push({ socket: "head", build: (k) => {
-    const R = k.R, side = r.hair!.style === "side";
-    const shell = k.deform(new THREE.SphereGeometry(R * 1.05, 40, 24, 0, Math.PI * 2, 0, Math.PI * 0.62), (p) => {
-      const fz = p.z / (R * 1.05); // front: hairline above the brows (sweeps lower on one side for "side")
-      if (fz > 0) { const minY = R * (0.42 + 0.22 * fz * fz - (side ? 0.18 * Math.max(0, -p.x / R) : 0)); if (p.y < minY) p.y = minY + (p.y - minY) * 0.12; }
-      p.y *= 0.95; p.z *= 0.93;
-    });
-    const g = new THREE.Group(); g.add(k.inked(shell, k.toon(r.hair!.color, 0.72))); return g;
-  } });
+  if (r.hair && !(r.hat && r.hat.kind !== "bowler")) // short hair; "side" sweeps the hairline down on one side
+    parts.push(hairPart({ color: r.hair.color, shade: 0.72, cap: { cover: 0.62, hairline: 0.42, arch: 0.22, bangs: 0, part: r.hair.style === "side" ? 1 : 0, volume: 1.05, wide: 1, sideY: 0.15, napeY: -0.45 } }));
   if (r.hat) parts.push({ socket: "head", build: (k) => {
     const R = k.R, g = new THREE.Group(), c = r.hat!.color, m = k.toon(c, 0.72), half = (rr: number) => new THREE.SphereGeometry(rr, 36, 18, 0, Math.PI * 2, 0, Math.PI / 2);
     if (r.hat!.kind === "cap") {
@@ -252,7 +246,8 @@ export const ricksDesign = (r: Ricks): Design => {
 // accent tips, a heavy dark-violet line and near-flat fills. Characters are our own: a style, not a cast.
 export type Sticker = {
   skin?: string; hair: string; tips?: string; eye: string; top: string; accent?: string; pants: string; shoes?: string;
-  style: "bob" | "spiky" | "buns"; curl?: boolean;
+  /** hairstyles on the hair engine; hair overrides any field of the spec */
+  style: "bob" | "spiky" | "buns" | "ponytail" | "twintails" | "long" | "braid"; curl?: boolean; hairSpec?: Partial<HairSpec>;
   /** full = the complete figure, 4.5 heads (default); sticker = the 2.5-head crop look */
   build?: "full" | "sticker";
   /** robe = tunic with bell sleeves, dark cuffs, a scarf drape, a sash and a long A-line skirt with a button line;
@@ -286,39 +281,21 @@ const stickerHands = (cuff?: string): Partial<Record<Hand, (k: Kit, s: number) =
   return out;
 };
 const SPHERE = new THREE.SphereGeometry(1, 24, 16);
-const stickerHair = (s: Sticker): Part => ({ socket: "head", build: (k) => {
-  const R = k.R, g = new THREE.Group(), hm = k.toon(s.hair, 0.8), tip = s.tips ? k.toon(s.tips, 0.8) : hm;
-  const long = s.style === "bob";
-  // the shell: covers crown, sides and back; the face opening sits under a forehead line
-  const shell = k.deform(new THREE.SphereGeometry(R * 1.08, 48, 30, 0, Math.PI * 2, 0, Math.PI * (long ? 0.72 : 0.58)), (p) => {
-    const fz = p.z / (R * 1.08), ax = Math.abs(p.x) / R;
-    if (fz > 0.2) { // the hairline is cut into broad bang points (a few wide locks, never many thin ones)
-      const per = s.style === "spiky" ? 0.34 : 0.46, ph = Math.atan2(p.x, p.z) / per + 0.5, f = Math.abs(ph - Math.floor(ph) - 0.5) * 2; // 0 at a lock tip, 1 between
-      const minY = R * (0.2 + 0.3 * ax * ax + 0.24 * f ** 1.5); if (p.y < minY) p.y = minY + (p.y - minY) * 0.1; }
-    p.x *= 1.06; p.z *= 0.92;
-  });
-  g.add(k.inked(shell, hm));
-  if (long) for (const sd of [-1, 1]) { // bob side curtains down past the cheeks, ends in the accent colour
-    const c = new THREE.CapsuleGeometry(R * 0.26, R * 0.75, 6, 16); c.scale(1, 1, 0.55);
-    const b = k.inked(c, hm, [sd * R * 0.98, -R * 0.12, R * 0.05]); b.rotation.z = sd * 0.1; g.add(b);
-    g.add(k.inked(new THREE.SphereGeometry(R * 0.27, 20, 12), tip, [sd * R * 1.0, -R * 0.56, R * 0.05], [1, 0.7, 0.58]));
-  }
-  if (s.style === "spiky") for (const [x, y, z, rz, rx] of [[-0.55, 0.85, -0.1, 0.7, 0], [0, 1.05, -0.15, 0, -0.2], [0.55, 0.85, -0.1, -0.7, 0], [-0.3, 0.6, -0.75, 0.35, -0.9], [0.3, 0.6, -0.75, -0.35, -0.9]]) {
-    const sp = new THREE.ConeGeometry(R * 0.22, R * 0.7, 4, 1); sp.scale(1, 1, 0.55);
-    const b = k.inked(sp, hm, [x * R, y * R, z * R]); b.rotation.set(rx, 0, rz); g.add(b);
-    if (s.tips) { const tp = new THREE.ConeGeometry(R * 0.11, R * 0.3, 4, 1); tp.scale(1, 1, 0.55); const c = k.inked(tp, tip, [0, R * 0.22, 0]); b.add(c); }
-  }
-  if (s.style === "buns") for (const sd of [-1, 1]) {
-    g.add(k.inked(new THREE.SphereGeometry(R * 0.36, 24, 16), hm, [sd * R * 0.72, R * 0.78, -R * 0.15]));
-    if (s.tips) { const ring = k.inked(new THREE.TorusGeometry(R * 0.3, R * 0.06, 8, 24), tip, [sd * R * 0.66, R * 0.62, -R * 0.12]); ring.rotation.set(Math.PI / 2 - 0.3, 0, sd * 0.5); g.add(ring); }
-  }
-  if (s.curl) { // the signature curl antenna: a stem up from the crown, then a shrinking loop
-    const pts: THREE.Vector3[] = [new THREE.Vector3(0, R * 1.0, -R * 0.05), new THREE.Vector3(R * 0.04, R * 1.25, -R * 0.05)];
-    for (let i = 0; i <= 16; i++) { const a = Math.PI + (i / 16) * Math.PI * 1.7, r0 = R * (0.2 - 0.1 * (i / 16)); pts.push(new THREE.Vector3(R * 0.22 + Math.cos(a) * r0 * -1, R * 1.42 + Math.sin(a) * r0, -R * 0.05)); }
-    g.add(k.inked(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), 64, R * 0.04, 8, false), tip));
-  }
-  return g;
-} });
+/** sticker hair: a cap cut into a few broad bang points plus one signature piece, with accent tips */
+const stickerHairSpec = (s: Sticker): HairSpec => {
+  const cap = { cover: 0.58, hairline: 0.2, arch: 0.3, bangs: 4, depth: 0.24, wide: 1.06 }, extras: HairSpec["extras"] = s.curl ? [{ kind: "curl" }] : [];
+  const base: HairSpec = { color: s.hair, tips: s.tips, shade: 0.8, cap, extras };
+  const by: Record<Sticker["style"], Partial<HairSpec>> = {
+    bob: { back: "bob", sides: { len: 0.7, width: 0.26 } },
+    spiky: { cap: { ...cap, bangs: 5 }, extras: [...extras, { kind: "spikes", count: 5 }] },
+    buns: { extras: [...extras, { kind: "buns" }] },
+    ponytail: { extras: [...extras, { kind: "ponytail" }, { kind: "sidelock", side: -1, len: 1.0 }] },
+    twintails: { extras: [...extras, { kind: "twintails" }] },
+    long: { back: "long", sides: { len: 1.3, width: 0.24 } },
+    braid: { extras: [...extras, { kind: "braid", side: 1 }] },
+  };
+  return { ...base, ...by[s.style], ...(s.hairSpec ?? {}) };
+};
 /** the sticker face as a face-engine style: big eyes low and wide, flat blush with ticks, a tiny red mouth that opens huge */
 const stickerStyle = (s: Sticker): FaceStyle => ({
   ink: SINK, skin: s.skin ?? "#f7e8e1",
@@ -363,6 +340,6 @@ export const stickerDesign = (s: Sticker): Design => {
         for (const yy of [1.75, 2.15]) { g.beginPath(); g.arc(W * 0.1, chin + W * yy, W * 0.05, 0, 7); g.fillStyle = mixHex(s.top, SINK, 0.5); g.fill(); }
       }
     },
-    parts: [stickerHair(s)],
+    parts: [hairPart(stickerHairSpec(s))],
   };
 };

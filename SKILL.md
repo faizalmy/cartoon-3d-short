@@ -91,6 +91,10 @@ User rules that apply:
     drawn by a per-design style. There are 60 named emotions: the card kit's 45 plus 3D extras. Faces blend in `mix3`, and
     a talk layer moves the mouth over any emotion. Head FX (sweat, anger mark, ?, !, sparkles, hearts, zzz) are sprites
     around the head. Ricks and sticker use it. Sheet `?p=faces`.
+  - **Hair engine (`hair3d.ts`, 2026-11-25):** one `HairSpec` builds any hairstyle on any head: a cap whose edge runs
+    from the bang points to the nape, side curtains, a short, bob or long back, and extras (ponytail, twintails, buns,
+    top bun, braid, side locks, curl, ahoge, spikes) with accent tips. Hanging pieces fall toward world-down from the
+    head's rotation and move with the `hairSway` / `hairLift` pose channels. Ricks and sticker use it. Sheet `?p=hair`.
   - **How-to:** `toon3d.md` covers use, adding a design, mounting in a film, and what card tools do not apply. Test sheet: `scripts/toon3dsheet.ts`.
   - **Pose source:** `~/Social/reports/research/2026-11-25-ricksclips-poses.md`. Ricks Clips itself uses flat cards that face the camera with drawn 3/4 heads.
   - **When to use:** on request. The first film is the US immigrants story (chibi cast). The bean cards (`toon.ts`, crew) stay the default until he says otherwise.
