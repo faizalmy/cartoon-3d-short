@@ -1,13 +1,15 @@
-// toon3d test sheet (cartoon-3d-short skill, 2026-11-25). ?p=ricks (the Ricks Clips build) | ?p=turn (turntable + 2D card) | ?p=poses (every preset at 3/4) | ?p=loop (48-frame sprite grid)
+// toon3d test sheet (cartoon-3d-short skill, 2026-11-25). All on ricksDesign, the default:
+// ?p=ricks (turntable, cast, 12 poses) | ?p=turn (turntables) | ?p=poses (every preset at 3/4) | ?p=loop (64-frame motion grid) | ?p=designs (adult, stout, kid)
+// ?p=faces (emotions) | ?p=ricksdbg (heads tall). Parked pages (chibi and sticker, not in use): ?p=sticker | ?p=stickerdbg | ?p=hair
 import * as THREE from "three";
-import { Chibi, drawChibi } from "../src/videos/bank/chibi";
-import { buildCharacter, Character, Pose3, mix3, layer3 } from "../src/videos/bank/toon3d";
-import { POSES3, PoseName3, cycles3, act3 } from "../src/videos/bank/poses3d";
-import { chibiDesign, ricksDesign, Ricks, stickerDesign, Sticker } from "../src/videos/bank/designs3d";
+import { buildCharacter, Character, Pose3, mix3, layer3 } from "../src/videos/bank/toon3d/toon3d";
+import { POSES3, PoseName3, cycles3, act3 } from "../src/videos/bank/toon3d/poses3d";
+import { ricksDesign, Ricks } from "../src/videos/bank/toon3d/designs3d";
+import { stickerDesign, Sticker } from "../src/videos/bank/toon3d/parked/designs_parked";
 
-const OFFICIAL: Chibi = { skin: "#f3d6bc", hair: "#1e1c26", hairStyle: "neat", iris: "#3a3440", shirt: "#f2f2ee", jacket: "#2a3450", tie: "#3a5a8a", pants: "#2a3450", shoes: "#1a1a1a", age: "adult", glasses: "square" };
-const WORKER: Chibi = { skin: "#9a6440", hair: "#1a1210", hairStyle: "messy", iris: "#4a2e1e", shirt: "#d85a3a", pants: "#3a3a48", shoes: "#5a3a2a", age: "young", hardhat: "#f2c240" };
-const NOTE: Chibi = { skin: "#f3d3b6", hair: "#cfcac4", hairStyle: "bald-side", iris: "#6a5a4a", shirt: "#e8e2d4", jacket: "#8a7a5a", pants: "#4a4a52", shoes: "#4a3020", age: "old", glasses: "round", build: "stout" };
+const OFFICIAL: Ricks = { top: "#3f8f86", pants: "#3d4440", hair: { color: "#5a3b2a", style: "side" }, detail: ["collar", "buttons"], skeptic: true };
+const WORKER: Ricks = { skin: "#f5c9a0", top: "#c9473f", pants: "#34405a", hat: { color: "#f2c240", kind: "hardhat" }, detail: ["belt"] };
+const NOTE: Ricks = { top: "#e2b23c", pants: "#4a3f36", build: "stout", hat: { color: "#3a3440", kind: "bowler" }, detail: ["buttons"] };
 
 const CW = 360, CH = 560;
 const r = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true, alpha: false });
@@ -19,9 +21,8 @@ blob.rotation.x = -Math.PI / 2; blob.position.y = 0.002; blob.scale.set(1, 0.7, 
 const ground = new THREE.Mesh(new THREE.PlaneGeometry(20, 20), new THREE.MeshBasicMaterial({ color: "#b9c9a6" })); ground.rotation.x = -Math.PI / 2; scene.add(ground);
 const chars = new Map<string, Character>();
 const show = (key: string, make: () => Character) => { let k = chars.get(key); if (!k) { k = make(); chars.set(key, k); } scene.children.filter((o) => o.userData.ch).forEach((o) => scene.remove(o)); k.root.userData.ch = 1; scene.add(k.root); return k; };
-const ch = (c: Chibi) => show(JSON.stringify(c), () => buildCharacter(chibiDesign(c)));
-const RICKS = ricksDesign({ top: "#3f7a5a", hat: { color: "#6a3a2a", kind: "bowler" } });
-const DESIGNS: [string, () => Character][] = [["ricks", () => buildCharacter(RICKS)], ["chibi", () => buildCharacter(chibiDesign(OFFICIAL))], ["tall", () => buildCharacter(chibiDesign(OFFICIAL, "tall"))], ["chibi kid", () => buildCharacter(chibiDesign({ ...WORKER, hardhat: undefined, cap: "#2f7a4a", shorts: true, skin: "#e8bc94", shirt: "#f2c84a" }))]];
+const ch = (c: Ricks) => show(JSON.stringify(c), () => buildCharacter(ricksDesign(c)));
+const DESIGNS: [string, () => Character][] = [["adult", () => buildCharacter(ricksDesign(OFFICIAL))], ["stout", () => buildCharacter(ricksDesign(NOTE))], ["kid", () => buildCharacter(ricksDesign({ skin: "#ecd0b6", top: "#f08a2c", pants: "#3b5b9a", build: "kid", hat: { color: "#e2453c", kind: "beanie" } }))]];
 const shoot = (yawDeg: number, pitchDeg = 6, dist = 5.2, ty = 0.95) => {
   const a = yawDeg * Math.PI / 180, e = pitchDeg * Math.PI / 180;
   cam.position.set(Math.sin(a) * Math.cos(e) * dist, ty + Math.sin(e) * dist, Math.cos(a) * Math.cos(e) * dist); cam.lookAt(0, ty, 0); r.render(scene, cam);
@@ -33,14 +34,11 @@ const p = new URLSearchParams(location.search).get("p") ?? "turn";
 
 if (p === "turn") {
   const yaws = [0, 45, 90, 135, 180, 225, 270, 315];
-  out.width = CW * 9; out.height = CH * 3; g.fillStyle = "#c9dbe6"; g.fillRect(0, 0, out.width, out.height);
-  const rows: [Chibi, Pose3][] = [[OFFICIAL, { expr: "smug" }], [WORKER, { ...POSES3.wave, expr: "grin" }], [NOTE, { ...POSES3.hold, prop: "notepad", expr: "smile" }]];
+  out.width = CW * 8; out.height = CH * 3; g.fillStyle = "#c9dbe6"; g.fillRect(0, 0, out.width, out.height);
+  const rows: [Ricks, Pose3][] = [[OFFICIAL, { expr: "smug" }], [WORKER, { ...POSES3.wave, expr: "grin" }], [NOTE, { ...POSES3.hold, prop: "notepad", expr: "smile" }]];
   rows.forEach(([c, pose], ri) => {
     const k = ch(c); k.pose(pose);
     yaws.forEach((yw, i) => { shoot(yw); cell(i * CW, ri * CH, `${yw}°`); });
-    // the 2D card it came from, for likeness
-    const cv = document.createElement("canvas"); cv.width = 600; cv.height = 1000; drawChibi(cv.getContext("2d")!, c, { expr: pose.expr as any, notepad: pose.prop === "notepad", wave: ri === 1 });
-    g.drawImage(cv, 8 * CW + 20, ri * CH + 40, 600 * 0.48, 1000 * 0.48); label("2D card", 8 * CW + 20, ri * CH + 26);
   });
 } else if (p === "poses") {
   const names = Object.keys(POSES3) as PoseName3[], cols = 10, rows = Math.ceil(names.length / cols);
@@ -62,7 +60,7 @@ if (p === "turn") {
   }
 }
 if (p === "designs") {
-  // the same 12 poses on four designs (ricks is the standard): proof that the poses are design-free
+  // the same 12 poses on the three ricks builds (adult, stout, kid)
   const pick: PoseName3[] = ["stand", "wave", "point", "facepalm", "crossArms", "sit", "kneel", "crouch", "fallBack", "kick", "carry", "cheer"];
   out.width = CW * pick.length; out.height = CH * DESIGNS.length; g.fillStyle = "#c9dbe6"; g.fillRect(0, 0, out.width, out.height);
   DESIGNS.forEach(([dn, make], r) => { const k = show(dn, make);
@@ -93,24 +91,28 @@ if (p === "ricks") {
 if (p === "sticker") {
   // our own cast in the sticker-chibi build: a turntable, three people x three beats, a face row, the 12 poses
   const CAST: [string, Sticker][] = [
-    ["june", { hair: "#7a4630", tips: "#f08a6a", eye: "#4f9a5e", top: "#e8b84a", accent: "#c75b3a", skirt: "#3f7f86", cuffs: "#4a2a24", pants: "#4a4a6a", style: "bob", curl: true }],
-    ["pip", { hair: "#2e2a4a", tips: "#7fd6c2", eye: "#3f9c9a", top: "#5a6fb5", tie: "#7fd6c2", pants: "#3a3f66", style: "spiky", outfit: "suit" }],
-    ["olive", { skin: "#f3dccb", hair: "#d99a4e", tips: "#f2d27a", eye: "#c9762e", top: "#8fb59a", accent: "#f2d27a", skirt: "#efe3c8", cuffs: "#5a5248", pants: "#5a5248", style: "buns" }],
+    // one tight colour family per person (terracotta, deep blue, moss), on a warm white page
+    ["june", { hair: "#8a3f2c", tips: "#f6b26b", eye: "#c9762e", top: "#f3e3c8", accent: "#e2725b", skirt: "#b5533c", cuffs: "#5a2a22", pants: "#5a2a22", style: "bob", ahoge: true }],
+    ["pip", { hair: "#26375e", tips: "#8fd3e8", eye: "#3f8fc9", top: "#3f5fa8", tie: "#8fd3e8", pants: "#26375e", style: "spiky", outfit: "suit" }],
+    ["olive", { skin: "#f3dccb", hair: "#3f5a3a", tips: "#cfe08a", eye: "#5a9a4e", top: "#e9edd2", accent: "#cfe08a", skirt: "#6f9460", cuffs: "#2f4a36", pants: "#2f4a36", style: "buns" }],
   ];
+  scene.background = new THREE.Color("#fdfbf6"); (ground.material as THREE.MeshBasicMaterial).color.set("#fdfbf6"); const BG = "#fdfbf6";
   const mk = (s: Sticker) => () => buildCharacter(stickerDesign(s));
   const pick: PoseName3[] = ["stand", "wave", "point", "facepalm", "crossArms", "sit", "kneel", "crouch", "fallBack", "kick", "carry", "cheer"];
   const yaws = [0, 30, 60, 90, 135, 180, 225, 270, 315, 330, 345, 20];
   const beats: [PoseName3, string][] = [["stand", "neutral"], ["point", "smug"], ["cheer", "laugh"]];
   const walkF = [0, 0.25, 0.5];
   const faces = ["neutral", "smile", "grin", "laugh", "smug", "stern", "sad", "nervous", "shock"];
-  out.width = CW * 12; out.height = CH * 4; g.fillStyle = "#c9dbe6"; g.fillRect(0, 0, out.width, out.height);
+  out.width = CW * 12; out.height = CH * 4; g.fillStyle = BG; g.fillRect(0, 0, out.width, out.height);
   let k = show("s0", mk(CAST[0][1])); k.pose({ expr: "neutral" });
   yaws.forEach((yw, i) => { blob.position.set(0, 0.002, 0); shoot(yw, 6, 5.0, 0.85); cell(i * CW, 0, i ? `${yw}°` : `sticker: ${yw}°`); });
   // the 2.5-head crop build of the same character, and a walk, in the last row slots are below
   CAST.forEach(([n, s], ci) => { k = show("s" + ci, mk(s));
     beats.forEach(([pn, ex], bi) => { k.pose({ ...(POSES3[pn] as Pose3), expr: ex }); shoot(24, 6, 5.0, 0.85); cell((ci * 3 + bi) * CW, CH, `${n}: ${ex}`); }); });
   k = show("s0", mk(CAST[0][1]));
-  faces.forEach((ex, i) => { k.pose({ expr: ex, turn: i % 2 ? 12 : -8 }); shoot(i % 3 === 2 ? 25 : 8, 4, 1.5, 1.42); cell(i * CW, 2 * CH, ex); });
+  faces.forEach((ex, i) => { k.pose({ expr: ex, turn: i % 2 ? 12 : -8 }); shoot(i % 3 === 2 ? 25 : 8, 4, 2.0, 1.42); cell(i * CW, 2 * CH, ex); });
+  // the short build (2.5 heads) of the same three people
+  CAST.forEach(([n, s], ci) => { k = show("c" + ci, mk({ ...s, build: "sticker" })); k.pose({ ...(POSES3[(["stand", "wave", "cheer"] as const)[ci]] as Pose3), expr: ["smile", "grin", "laugh"][ci] }); shoot(18, 6, 5.0, 0.85); cell((9 + ci) * CW, CH, `${n}: short build`); });
   k = show("sw", mk(CAST[0][1])); walkF.forEach((f, i) => { k.pose({ ...cycles3.walk(f), yaw: 70 }); shoot(10, 6, 5.0, 0.85); cell((9 + i) * CW, 2 * CH, `walk ${f}`); });
   k = show("s1", mk(CAST[0][1])); // keep the walker out of the next row
   k = show("s0", mk(CAST[0][1]));
@@ -158,7 +160,7 @@ if (p === "faces") {
 }
 if (p === "stickerdbg") { // heads tall = hair top / (hair top - chin)
   const lines = (["full", "sticker"] as const).map((b) => { const k = buildCharacter(stickerDesign({ hair: "#7a4630", eye: "#4f9a5e", top: "#e8b84a", pants: "#4a4a6a", style: "bob", build: b })); k.pose({});
-    const R = k.design.body.headR, hy = k.joints().head.y, top = hy + 1.08 * R, chin = hy - 0.96 * R;
+    const R = k.design.body.headR, hy = k.joints().head.y, top = hy + 1.12 * R, chin = hy - 0.9 * R;
     return `${b}: hair top ${top.toFixed(3)} m, chin ${chin.toFixed(3)}, head ${(top - chin).toFixed(3)} m, ${(top / (top - chin)).toFixed(2)} heads`; });
   document.body.innerHTML = "<pre id=o>" + lines.join("\n") + "</pre>";
 }

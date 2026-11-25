@@ -36,7 +36,7 @@ Everything here was added after the original skill. On 2026-11-24 the parts this
 - **What a card cannot do:** lie down, be half under a duvet, turn side-on in a close-up. Sit it on the bed edge, or
   put a 3D prop in front of it.
   A toon3d character can do all of these. Use one when the story needs it (only on request; see SKILL.md variants and
-  `templates/engine/src/videos/bank/toon3d.md`).
+  `templates/engine/src/videos/bank/toon3d/toon3d.md`).
 - **Reference look for the cast** (the user's reference Shorts channel, private study, never copy its characters):
   plain WHITE heads (`HEAD_WHITE`), role shown by the HAT (cap, bowler, official hat), not by skin; strong readable
   emotion (gritted teeth, sweat drop, purple anger face + steam); thick dark brows; big close-ups that fill the frame,

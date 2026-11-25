@@ -66,8 +66,8 @@ User rules that apply:
 - **3D toon characters (toon3d, 2026-11-25, Faizal: "3d that looks like 2d, not facing front only", "make the script
   generic"):** real 3D models that read as 2D, with flat fill, one hard shadow step, an ink hull outline and a face drawn on the head.
   - **They turn to any angle** and can lie down, sit, kneel, fall and act from any camera.
-  - **Engine:** `templates/engine/src/videos/bank/toon3d.ts`. Poses: `poses3d.ts` (about 60 presets plus cycles: walk, run, jump, wave, talk; `act3` keyed actions).
-  - **Designs:** `designs3d.ts` has **ricks** (`ricksDesign`, the standard), chibi (`chibi.ts` face), tall adult and **sticker** (`stickerDesign`). Any design is data only.
+  - **Engine:** `templates/engine/src/videos/bank/toon3d/toon3d.ts` (all 3D character files are in `bank/toon3d/`). Poses: `poses3d.ts` (about 60 presets plus cycles: walk, run, jump, wave, talk; `act3` keyed actions).
+  - **Designs:** `designs3d.ts` has **ricks** (`ricksDesign`, the default and the only design in use). Any design is data only.
   - **Standard design: Ricks Clips build (`ricksDesign`, 2026-11-25, Faizal: "make Ricks Clips characters run about 3.5 heads tall as standard"; "merge ricksDesign as standard"; it replaced `beanDesign`):** use it for every toon3d character unless a film asks for another design.
     Built from the measured study (`references/reports/characters.md`). **Standard: adults 3.5 heads tall** (head 0.5 m,
     1.75 m standing; measured 3.52 on the `?p=ricksdbg` page); stout adults the same height with a wider torso; kids 2.85
@@ -77,27 +77,21 @@ User rules that apply:
     shadow side (`inkBias`), a soft lavender crescent on faces and a stronger soft fall-off on clothes (`soft`). Hair
     shells and low hats (cap, beanie, bowler, hard hat), up to a few clothing marks (collar, buttons, belt). Sheet:
     `?p=ricks`. Any new 3D character meant to match Ricks Clips uses this build unless asked otherwise.
-  - **Sticker chibi build (`stickerDesign`, 2026-11-25, Faizal loves the @spirited_smile character style; "follow the
-    complete design with full body"):** the default is the complete figure, **4.5 heads** (4.43 measured, `?p=stickerdbg`)
-    in a full outfit: `robe` (tunic with narrow sloped shoulders, bell sleeves, dark cuffs, a scarf drape, a sash, a long
-    A-line skirt with a button line that follows the legs) or `suit` (jacket, lapels, tie, trousers); hands with fingers.
-    `build: "sticker"` is the 2.5-head crop look. The head: a wide soft-square head (full cheeks, small round chin), big eyes set low and wide (heavy upper
-    lash with a flick, coloured iris with a dark top band, two highlights, no lower line), big flat blush ovals with red
-    ticks, no nose, a tiny red mouth that opens huge, hair cut into a few broad bang points with one signature piece (a
-    curl, buns or spikes) and accent tips, heavy dark-violet ink #1d062e, near-flat fills. Study:
-    `~/Social/reports/research/2026-11-25-spirited-smile-style.md`. Sheet: `?p=sticker`. Our characters only: never
-    their OCs (the plum head cover with pink tails and a spiral curl, the peach ponytail girl, the red-haired boy in a tie).
+  - **Parked, not in use (Faizal 2026-11-25: "i want to drop chibi characters", "drop it"):** `chibiDesign` and `stickerDesign`
+    (the @spirited_smile sticker build) live in `toon3d/parked/` (`designs_parked.ts`, `chibi.ts`). Do not offer or use them
+    unless Faizal asks. Their studies stay filed: `~/Social/reports/research/2026-11-25-spirited-smile-style.md`,
+    `2026-11-25-anime-animators.md`. Sheets `?p=sticker`, `?p=hair` still build as a check.
   - **Face engine (`face3d.ts`, 2026-11-25, Faizal: "face engine is important for emotions"):** one numeric face state
     drawn by a per-design style. There are 60 named emotions: the card kit's 45 plus 3D extras. Faces blend in `mix3`, and
     a talk layer moves the mouth over any emotion. Head FX (sweat, anger mark, ?, !, sparkles, hearts, zzz) are sprites
-    around the head. Ricks and sticker use it. Sheet `?p=faces`.
+    around the head. Ricks uses it. Sheet `?p=faces`.
   - **Hair engine (`hair3d.ts`, 2026-11-25):** one `HairSpec` builds any hairstyle on any head: a cap whose edge runs
     from the bang points to the nape, side curtains, a short, bob or long back, and extras (ponytail, twintails, buns,
     top bun, braid, side locks, curl, ahoge, spikes) with accent tips. Hanging pieces fall toward world-down from the
-    head's rotation and move with the `hairSway` / `hairLift` pose channels. Ricks and sticker use it. Sheet `?p=hair`.
+    head's rotation and move with the `hairSway` / `hairLift` pose channels. Ricks uses it (the parked sticker build shows the full range on `?p=hair`).
   - **How-to:** `toon3d.md` covers use, adding a design, mounting in a film, and what card tools do not apply. Test sheet: `scripts/toon3dsheet.ts`.
   - **Pose source:** `~/Social/reports/research/2026-11-25-ricksclips-poses.md`. Ricks Clips itself uses flat cards that face the camera with drawn 3/4 heads.
-  - **When to use:** on request; when used, `ricksDesign` is the default. The first film is the US immigrants story (chibi cast). The bean cards (`toon.ts`, crew) stay the default until he says otherwise.
+  - **When to use:** on request; when used, `ricksDesign` is the default. The first film is the US immigrants story (Ricks cast; the chibi cast was dropped 2026-11-25). The bean cards (`toon.ts`, crew) stay the default until he says otherwise.
 - The old "fable" variant (LostClips: nameless fable script, lamp-lit sets, whip-pan cutting, label cards) was folded into
   core on 2026-11-24: its built card look is the crew look above, and its caption spec is house-rules.md "Burned-in
   captions". The unbuilt rest is archived at `~/Social/_archive/2026-11-24/skills/cartoon-3d-short-unused/references/variants/fable.md`; use it only if Faizal asks for that style.
@@ -165,7 +159,7 @@ User rules that apply:
    - `toon.ts`: the Canvas2D `Pen` drawing API, 600x1000 design canvas, soles at y = 975, bean heads, stick limbs, plum variable-width outline, face library.
    - `cast.ts`: camera-facing billboards, crowds, effect cards, blinks, walk cycles. All billboards go on the `NOINK` layer.
    - `cardshade.ts`: cards lit by the scene light, no emissive.
-   - Or 3D toon characters (variant above): `toon3d.ts` + `poses3d.ts` + `designs3d.ts`, mounted per `toon3d.md`.
+   - Or 3D toon characters (variant above): `bank/toon3d/` (`toon3d.ts` + `poses3d.ts` + `designs3d.ts`), mounted per `toon3d/toon3d.md`.
 7. **Post** (`Bridge.tsx` + `ink.ts` + `lensblur.ts` + `grade.ts`).
    - Composer order: ink → lens pre → lens main → bloom → NEUTRAL tone map → grade (MSAA 4).
    - Every pixel parameter scales with output height / 1920.

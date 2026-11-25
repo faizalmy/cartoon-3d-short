@@ -18,27 +18,23 @@ Say *"Use the cartoon short skill and make a short about ..."* in Claude Code. C
 Two character systems ship with it.
 
 - **Flat ink cards** (`toon.ts`, `cast.ts`): camera-facing cards with bean heads, 40 expressions, and front, 3/4 and side views.
-- **toon3d** (`toon3d.ts`, `poses3d.ts`, `designs3d.ts`): real 3D models that read as 2D. They have flat fill, one hard shadow step, an inverted-hull ink line and drawn faces. Every joint is rigged, with FK angles, 2-bone IK to landmark targets, auto-grounding and about 63 pose presets. There are also cycles: walk, run, idle, wave, talk, cheer, jump and more. The engine is generic: a new look is a `Design` (body proportions, colours, head shape, face drawing, hair and hats). How-to: [`toon3d.md`](templates/engine/src/videos/bank/toon3d.md).
+- **toon3d** (`bank/toon3d/`: `toon3d.ts`, `poses3d.ts`, `designs3d.ts`): real 3D models that read as 2D. They have flat fill, one hard shadow step, an inverted-hull ink line and drawn faces. Every joint is rigged, with FK angles, 2-bone IK to landmark targets, auto-grounding and about 63 pose presets. There are also cycles: walk, run, idle, wave, talk, cheer, jump and more. The engine is generic: a new look is a `Design` (body proportions, colours, head shape, face drawing, hair and hats). How-to: [`toon3d.md`](templates/engine/src/videos/bank/toon3d/toon3d.md).
 
-| Same poses on four designs | Pose presets |
+| Same poses on the adult, stout and kid builds | Pose presets |
 |---|---|
 | ![designs](assets/designs.png) | ![poses](assets/poses.png) |
 
-The standard design is `ricksDesign`. It stands 3.5 heads tall. It has a round deadpan head, a bean torso, thin ink limbs and plum ink that is heavier on the shadow side:
+The default design is `ricksDesign`. It stands 3.5 heads tall. It has a round deadpan head, a bean torso, thin ink limbs and plum ink that is heavier on the shadow side:
 
 ![ricks build](assets/ricks.png)
-
-The `stickerDesign` build is a full 4.5-head figure with a sticker-chibi face. It comes in a robe (bell sleeves, a sash, and a long skirt that follows the legs) or a suit, and it has big low-set eyes, flat blush and a heavy violet line:
-
-![sticker build](assets/sticker.png)
 
 The face engine draws 60 named emotions from one blendable face state, with head FX (sweat, anger, "?", "!", sparkles, hearts, zzz):
 
 ![faces](assets/faces.png)
 
-The hair engine builds any hairstyle from one spec (bangs, side curtains, a short, bob or long back, ponytail, twintails, buns, braid, curl and more). Tails and long hair hang toward the ground as the head turns, nods or falls, and they sway and lift with the pose:
+The hair engine builds hair from one spec (a cap with bang points, side curtains, a short, bob or long back, tails, buns, a braid and more). Hanging pieces fall toward the ground as the head turns, nods or falls.
 
-![hair](assets/hair.png)
+Two earlier chibi designs are parked in `bank/toon3d/parked/` and are not in use.
 
 A short motion loop is in `assets/loop.mp4`.
 

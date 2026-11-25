@@ -3,7 +3,7 @@
 // short arms and legs, thin dark line, two-tone cel shade (light from the upper left). Same design space as toon.ts:
 // 600 x 1000 units, soles at y = 975. Our own construction; no app assets or other artists' characters.
 
-import { Bones, Hand, Pose, PoseName, View, POSES, cycles, layer, poseOf, rootXf, solve } from "./rig";
+import { Bones, Hand, Pose, PoseName, View, POSES, cycles, layer, poseOf, rootXf, solve } from "../../rig";
 
 type P = [number, number];
 export type ChibiHair = "messy" | "neat" | "long" | "bald-side" | "bob";

@@ -1,17 +1,12 @@
-// designs3d.ts: character designs for toon3d.ts. A design is data (proportions in metres, colours) plus small builders
-// (head shape, a face drawing, hair / hats as parts). Any design takes every pose in poses3d.ts.
-//   ricksDesign(r)          THE STANDARD (Faizal 2026-11-25): the Ricks Clips build, round head, 3.5 heads tall, bean
-//                           torso, thin ink limbs, lidded deadpan eyes. It replaces the old beanDesign.
-//   chibiDesign(c)          the immigrants film cast: head ~40 % of the height, the 2D chibi face (chibi.ts)
+// PARKED, not in use (Faizal dropped chibi characters 2026-11-25). Kept so nothing is lost; ricksDesign is the default.
+//   chibiDesign(c)          head ~40 % of the height, the 2D chibi face (chibi.ts)
 //   chibiDesign(c, "tall")  the same outfit, face and hair on a 7-head adult
-//   stickerDesign(s)        sticker chibi: 4.5 heads (2.5 crop option), wide soft-square head, big lashed eyes set low, flat blush, heavy violet ink
-// To add a design: copy one of these, change the Body numbers (check: shY + torsoTop sits under the chin, upArm +
-// foreArm reaches about the hip, thigh + shin + ankleUp ~= hipY), give it a face drawing and parts. Nothing in the
-// engine or the poses changes.
+//   stickerDesign(s)        sticker chibi: 4.5 heads (2.5 short option), wide soft-square head, big lashed eyes, flat blush
 import * as THREE from "three";
-import { Body, Design, Kit, Part, Pose3, Hand, FaceStyle, defaultHands, lighten, shadeDefault } from "./toon3d";
+import { Body, Design, Kit, Part, Pose3, Hand, FaceStyle, defaultHands, lighten, shadeDefault } from "../toon3d";
 import { Chibi, ChibiExpr, drawChibiFace } from "./chibi";
-import { HairSpec, hairPart } from "./hair3d";
+import { HairSpec, hairPart } from "../hair3d";
+import { mixHex, mulHex } from "../designs3d";
 
 const SU = 0.00216; // the 2D card's design unit in metres (1000 units = 2.16 m)
 const LINE = "#2a2230";
@@ -101,101 +96,6 @@ export const chibiDesign = (c: Chibi, build: "chibi" | "tall" = "chibi"): Design
   parts: [chibiHair(c)],
 });
 
-// ---------------- ricks ----------------
-// The Ricks Clips character build, from the measured study (references/reports/characters.md, 38 head fits, 15 body
-// crops): a round head a little wider than tall (H/W 0.93, pointed crown, fuller jaw), no neck, a bean torso 0.8 head
-// widths wide, thin limbs as ink-dark strokes, ink-dot hands, ~3.5 heads tall. Plum ink heavier on the shadow side, a
-// soft lavender crescent on the face, a stronger soft gradient on clothes. Lidded deadpan eyes set close, tapered brows
-// high, a short dash mouth. No blush, no catchlights, no nose. A style, not a character: build your own cast with it.
-export type Ricks = {
-  skin?: string; top: string; pants?: string; shoes?: string; build?: "adult" | "stout" | "kid";
-  hair?: { color: string; style?: "short" | "side" };
-  hat?: { color: string; kind: "cap" | "beanie" | "bowler" | "hardhat" };
-  /** at most a few clothing marks, like the reference (it shows up to ~5 per torso) */
-  detail?: ("buttons" | "belt" | "collar")[];
-  /** facing-side brow sits higher: a skeptical regular */
-  skeptic?: boolean;
-};
-const RINK = "#241726";
-const mixHex = (a: string, b: string, t: number) => {
-  const h = (c: string) => [1, 3, 5].map((i) => parseInt(c.slice(i, i + 2), 16));
-  const [x, y] = [h(a), h(b)]; return "#" + x.map((v, i) => Math.round(v + (y[i] - v) * t).toString(16).padStart(2, "0")).join("");
-};
-const mulHex = (c: string, m: [number, number, number]) => mixHex(c, c, 0).replace(/[0-9a-f]{2}/g, (v, i) => Math.min(255, Math.round(parseInt(v, 16) * m[(i - 1) / 2])).toString(16).padStart(2, "0"));
-const ricksBody = (build: Ricks["build"]): Body => {
-  // adult: head 0.5 m tall (W 0.538), chin -> torso bottom 1.1 HH, legs 1.4 HH, total 3.5 HH = 1.75 m
-  const bean = (r0: number) => (t: number) => t < r0 ? Math.sqrt(Math.max(0, 1 - ((r0 - t) / r0) ** 2)) : (1 - 0.42 * ((t - r0) / (1 - r0)) ** 1.8) * (t < 0.9 ? 1 : Math.cos(((t - 0.9) / 0.1) * Math.PI * 0.42));
-  if (build === "kid") return { headR: 0.258, headY: 1.13, neckY: 0.85, neckR: 0, shY: 0.8, shW: 0.12, hipY: 0.51, hipW: 0.06, torsoW: 0.185, torsoD: 0.15, torsoTop: 0.13,
-    upArm: 0.15, foreArm: 0.14, thigh: 0.235, shin: 0.232, ankleUp: 0.035, armR: 0.013, legR: 0.015, handR: 0.028, footL: 0.09, torsoShape: bean(0.42) };
-  const stout = build === "stout";
-  return { headR: 0.269, headY: 1.5, neckY: 1.2, neckR: 0, shY: 1.12, shW: stout ? 0.17 : 0.15, hipY: 0.73, hipW: 0.07, torsoW: stout ? 0.245 : 0.215, torsoD: stout ? 0.2 : 0.17,
-    torsoTop: 0.18, upArm: 0.2, foreArm: 0.19, thigh: 0.35, shin: 0.348, ankleUp: 0.04, armR: 0.0135, legR: 0.0155, handR: 0.03, footL: 0.1, torsoShape: bean(stout ? 0.4 : 0.36) };
-};
-/** hair shell and low hats: base edges sit about 30 % down the head, like the reference */
-const ricksParts = (r: Ricks): Part[] => {
-  const parts: Part[] = [];
-  if (r.hair && !(r.hat && r.hat.kind !== "bowler")) // short hair; "side" sweeps the hairline down on one side
-    parts.push(hairPart({ color: r.hair.color, shade: 0.72, cap: { cover: 0.62, hairline: 0.42, arch: 0.22, bangs: 0, part: r.hair.style === "side" ? 1 : 0, volume: 1.05, wide: 1, sideY: 0.15, napeY: -0.45 } }));
-  if (r.hat) parts.push({ socket: "head", build: (k) => {
-    const R = k.R, g = new THREE.Group(), c = r.hat!.color, m = k.toon(c, 0.72), half = (rr: number) => new THREE.SphereGeometry(rr, 36, 18, 0, Math.PI * 2, 0, Math.PI / 2);
-    if (r.hat!.kind === "cap") {
-      g.add(k.inked(half(R * 1.07), m, [0, R * 0.3, -R * 0.02], [1, 0.72, 0.98]));
-      const brim = new THREE.CylinderGeometry(R * 0.72, R * 0.72, R * 0.06, 28, 1, false, -Math.PI / 2, Math.PI); brim.scale(1, 1, 1.1);
-      g.add(k.inked(brim, k.toon(shadeDefault(c, 0.85), 0.72), [0, R * 0.32, R * 0.72]));
-    } else if (r.hat!.kind === "beanie") {
-      g.add(k.inked(half(R * 1.08), m, [0, R * 0.22, -R * 0.02], [1, 0.95, 0.98]));
-      g.add(k.inked(new THREE.CylinderGeometry(R * 1.1, R * 1.1, R * 0.28, 36), k.toon(shadeDefault(c, 0.9), 0.72), [0, R * 0.32, -R * 0.02], [1, 1, 0.97]));
-    } else if (r.hat!.kind === "hardhat") {
-      g.add(k.inked(half(R * 1.12), m, [0, R * 0.3, -R * 0.02], [1, 0.86, 0.98]));
-      g.add(k.inked(new THREE.CylinderGeometry(R * 1.3, R * 1.3, R * 0.06, 36), m, [0, R * 0.3, R * 0.06], [1, 1, 0.95]));
-    } else {
-      g.add(k.inked(half(R * 0.8), m, [0, R * 0.42, 0], [1, 0.95, 1]));
-      g.add(k.inked(new THREE.CylinderGeometry(R * 1.15, R * 1.15, R * 0.06, 32), m, [0, R * 0.44, 0]));
-      g.add(k.inked(new THREE.CylinderGeometry(R * 0.81, R * 0.81, R * 0.12, 32), k.toon(mixHex(c, RINK, 0.5), 0.72), [0, R * 0.52, 0]));
-    }
-    return g;
-  } });
-  return parts;
-};
-/** the Ricks face as a face-engine style. Measured layout: eyes at +-0.26 R on the centre line (a dark half disc under a
- *  lid line), tapered brows 0.40 R above, a short ink mouth 0.40 R below and a little toward screen right; no blush */
-const ricksStyle = (r: Ricks): FaceStyle => ({
-  ink: RINK, skin: r.skin ?? "#fbf8f4",
-  eye: { kind: "lidded", x: 0.26, y: 0, rx: 0.14, ry: 0.12, lash: 0.066, shockR: 0.21 },
-  brow: { x0: 0.1, x1: 0.43, y: -0.41, w: 0.05, taper: true },
-  mouth: { x: 0.06, y: 0.4, w: 0.31, h: 0.26, lw: 0.08, inside: "#5a1e28", tongue: "#e86e78", grow: 0.35 },
-  bias: r.skeptic ? { browInR: -2.5, browOutR: -2.5 } : undefined,
-});
-const ricksFront = (r: Ricks) => (g: CanvasRenderingContext2D, B: Body) => {
-  const d = r.detail ?? [], W = B.torsoW; g.strokeStyle = RINK; g.lineWidth = W * 0.035; g.lineJoin = "round";
-  const chin = -(B.headY - B.headR * 0.93 - B.shY); // the collar tucks under the chin (origin = shoulder centre, +y down)
-  if (d.includes("collar")) for (const s of [-1, 1]) { g.beginPath(); g.moveTo(s * W * 0.04, chin + W * 0.2); g.lineTo(s * W * 0.5, chin - W * 0.02); g.lineTo(s * W * 0.46, chin + W * 0.3); g.closePath(); g.fillStyle = lighten(r.top, 0.7); g.fill(); g.stroke(); }
-  if (d.includes("buttons")) for (const yy of [0.3, 0.6, 0.9]) { g.beginPath(); g.arc(0, chin + W * (0.45 + yy), W * 0.05, 0, 7); g.fillStyle = lighten(r.top, 0.6); g.fill(); g.stroke(); }
-  if (d.includes("belt")) { const y = B.shY - B.hipY - 0.03; g.fillStyle = mixHex(r.pants ?? r.top, RINK, 0.6); g.fillRect(-W * 1.2, y, W * 2.4, W * 0.16); g.fillStyle = "#e8c45a"; g.fillRect(-W * 0.09, y + W * 0.01, W * 0.18, W * 0.14); }
-};
-export const ricksDesign = (r: Ricks): Design => {
-  const skin = r.skin ?? "#fbf8f4", pants = r.pants ?? "#3d4440";
-  return {
-    name: `ricks-${r.build ?? "adult"}`, body: ricksBody(r.build),
-    colors: { skin, top: r.top, sleeve: mixHex(r.top, RINK, 0.5), pants: mixHex(pants, RINK, 0.55), shoes: r.shoes ?? RINK, hand: RINK, line: RINK },
-    // face/skin (k 0.88): a faint lavender crescent; clothes: a much stronger fall-off, as measured
-    shadeOf: (hex, k) => k >= 0.85 ? mulHex(hex, [0.93, 0.9, 0.97]) : mulHex(hex, [0.64, 0.6, 0.7]),
-    soft: 0.28, inkBias: 0.45, ink: 0.003,
-    head: { ears: false, deform: (p, R) => {
-      const h = Math.hypot(p.x, p.z), th = Math.atan2(p.y, h), n = p.y > 0 ? 1.75 : 2.3;
-      const rr = (Math.abs(Math.cos(th)) ** n + Math.abs(Math.sin(th)) ** n) ** (-1 / n); // superellipse: pointed crown, full jaw
-      const wide = rr * (1 + 0.12 * (p.y / R)); // narrower toward the chin
-      p.x *= wide; p.z *= wide * 0.92; p.y *= rr * 0.93;
-    } },
-    face: { bounds: [-1.0, 1.0, -1.0, 0.95], style: ricksStyle(r) },
-    // feet: short round-capped ink strokes pointing forward (the reference draws them 0.15-0.25 head widths long)
-    shoe: (k) => { const L = k.B.footL, geo = new THREE.CapsuleGeometry(L * 0.2, L * 0.6, 6, 12); geo.rotateX(Math.PI / 2);
-      return k.inked(geo, k.toon(r.shoes ?? RINK, 0.7), [0, -0.1 * L, 0.3 * L]); },
-    torsoFront: r.detail?.length ? ricksFront(r) : undefined,
-    parts: ricksParts(r),
-  };
-};
-
 // ---------------- sticker ----------------
 // A sticker-chibi build, from a private style study of hand-drawn sticker chibis (reports/research 2026-11-25): about
 // 2.5 heads to the hair top, a wide soft-square head with full cheeks and a small round chin, big eyes set LOW and wide
@@ -205,7 +105,9 @@ export const ricksDesign = (r: Ricks): Design => {
 export type Sticker = {
   skin?: string; hair: string; tips?: string; eye: string; top: string; accent?: string; pants: string; shoes?: string;
   /** hairstyles on the hair engine; hair overrides any field of the spec */
-  style: "bob" | "spiky" | "buns" | "ponytail" | "twintails" | "long" | "braid"; curl?: boolean; hairSpec?: Partial<HairSpec>;
+  style: "bob" | "spiky" | "buns" | "ponytail" | "twintails" | "long" | "braid"; curl?: boolean; ahoge?: boolean; hairSpec?: Partial<HairSpec>;
+  /** lighter decorative spots on the hair (default on) */
+  spots?: boolean;
   /** full = the complete figure, 4.5 heads (default); sticker = the 2.5-head crop look */
   build?: "full" | "sticker";
   /** robe = tunic with bell sleeves, dark cuffs, a scarf drape, a sash and a long A-line skirt with a button line;
@@ -217,10 +119,10 @@ const SINK = "#1d062e";
 // sloped, narrow shoulders: the torso rounds off early into the neck
 const slope = (t: number) => (1.04 - 0.1 * t) * (t < 0.7 ? 1 : Math.cos(((t - 0.7) / 0.3) * Math.PI * 0.42));
 const stickerBody = (build: Sticker["build"], robe: boolean): Body => build === "sticker"
-  ? { headR: 0.33, headY: 1.35, neckY: 1.03, neckR: 0.03, shY: 0.98, shW: 0.16, hipY: 0.63, hipW: 0.075, torsoW: 0.17, torsoD: 0.13, torsoTop: 0.04,
+  ? { headR: 0.33, headY: 1.335, neckY: 1.03, neckR: 0.03, shY: 0.98, shW: 0.16, hipY: 0.63, hipW: 0.075, torsoW: 0.17, torsoD: 0.13, torsoTop: 0.04,
       upArm: 0.18, foreArm: 0.17, thigh: 0.28, shin: 0.28, ankleUp: 0.07, armR: 0.05, legR: 0.055, handR: 0.05, footL: 0.12, torsoShape: slope, sleeveFlare: robe ? 1.7 : 1.1, sleeveFrom: 0.4 }
   // full figure: hair top 1.70 m, head with hair ~0.38 m = 4.5 heads; chin to sash one head; hands at the upper thigh
-  : { headR: 0.185, headY: 1.5, neckY: 1.28, neckR: 0.028, shY: 1.25, shW: 0.115, hipY: 0.86, hipW: 0.065, torsoW: 0.125, torsoD: 0.095, torsoTop: 0.05,
+  : { headR: 0.185, headY: 1.485, neckY: 1.28, neckR: 0.028, shY: 1.25, shW: 0.115, hipY: 0.86, hipW: 0.065, torsoW: 0.125, torsoD: 0.095, torsoTop: 0.05,
       upArm: 0.255, foreArm: 0.245, thigh: 0.39, shin: 0.39, ankleUp: 0.08, armR: 0.034, legR: 0.04, handR: 0.042, footL: 0.1, torsoShape: slope,
       sleeveFlare: robe ? 2.1 : 1.15, sleeveFrom: 0.45 };
 /** hands with drawn-style fingers (open, flat), mittens for the rest, all with a dark cuff band reaching into the sleeve */
@@ -241,26 +143,35 @@ const stickerHands = (cuff?: string): Partial<Record<Hand, (k: Kit, s: number) =
 const SPHERE = new THREE.SphereGeometry(1, 24, 16);
 /** sticker hair: a cap cut into a few broad bang points plus one signature piece, with accent tips */
 const stickerHairSpec = (s: Sticker): HairSpec => {
-  const cap = { cover: 0.58, hairline: 0.2, arch: 0.3, bangs: 4, depth: 0.24, wide: 1.06 }, extras: HairSpec["extras"] = s.curl ? [{ kind: "curl" }] : [];
-  const base: HairSpec = { color: s.hair, tips: s.tips, shade: 0.8, cap, extras };
+  // a big hair mass well outside the skull (about 1.15x the face width), three broad bang wedges low over the brows
+  // and a hairline with one centre peak that arcs up over each eye and comes back down to frame the cheeks
+  const cap = { cover: 0.58, hairline: 0.2, arch: 0, bangs: 1, depth: 0.42, wide: 1.15, volume: 1.12, sideY: -0.35 };
+  const frame = { len: 1.05, width: 0.3, flare: 0.3 }; // every style frames the face down to the jaw and kicks out to a point
+  const extras: HairSpec["extras"] = [...(s.curl ? [{ kind: "curl", size: 1.5, thick: 0.075 } as const] : []), ...(s.ahoge ? [{ kind: "ahoge", size: 1.5 } as const] : [])];
+  const spots = s.spots === false ? undefined : { color: mixHex(s.hair, "#ffffff", 0.28), at: [[38, 52, 0.15], [58, 40, 0.07], [-120, 30, 0.13], [-142, 44, 0.06], [165, 55, 0.1]] as [number, number, number][] };
+  const base: HairSpec = { color: s.hair, tips: s.tips, shade: 0.86, cap, extras, spots, sides: frame };
   const by: Record<Sticker["style"], Partial<HairSpec>> = {
-    bob: { back: "bob", sides: { len: 0.7, width: 0.26 } },
-    spiky: { cap: { ...cap, bangs: 5 }, extras: [...extras, { kind: "spikes", count: 5 }] },
+    bob: { back: "bob" },
+    spiky: { cap: { ...cap, bangs: 3, depth: 0.3, hairline: 0.14, sideY: 0.05 }, sides: undefined, extras: [...extras, { kind: "spikes", count: 5 }] },
     buns: { extras: [...extras, { kind: "buns" }] },
     ponytail: { extras: [...extras, { kind: "ponytail" }, { kind: "sidelock", side: -1, len: 1.0 }] },
     twintails: { extras: [...extras, { kind: "twintails" }] },
-    long: { back: "long", sides: { len: 1.3, width: 0.24 } },
+    long: { back: "long", sides: { ...frame, len: 1.3 } },
     braid: { extras: [...extras, { kind: "braid", side: 1 }] },
   };
   return { ...base, ...by[s.style], ...(s.hairSpec ?? {}) };
 };
 /** the sticker face as a face-engine style: big eyes low and wide, flat blush with ticks, a tiny red mouth that opens huge */
-const stickerStyle = (s: Sticker): FaceStyle => ({
+const stickerStyle = (s: Sticker, big = false): FaceStyle => ({
   ink: SINK, skin: s.skin ?? "#f7e8e1",
-  eye: { kind: "anime", x: 0.38, y: 0.12, rx: 0.19, ry: 0.21, iris: s.eye, lash: 0.065, shockR: 0.2 },
-  brow: { x0: 0.27, x1: 0.45, y: -0.255, w: 0.035, arc: true },
-  mouth: { x: 0, y: 0.42, w: 0.115, h: 0.22, line: "#c23b4e", lw: 0.032, inside: "#6e1f33", tongue: "#df5e96", grow: 1.9 },
-  blush: { x: 0.5, y: 0.36, rx: 0.2, ry: 0.13, color: "#eeacb9", ticks: "#d9475e", always: true },
+  // x values are before the head's 1.12 widening: on the model the eyes sit about +-0.4 R apart and read 0.2 R wide
+  // the short build's eyes are bigger still (the reference's chibi mode)
+  eye: { kind: "anime", x: big ? 0.37 : 0.36, y: big ? 0.2 : 0.17, rx: big ? 0.21 : 0.19, ry: big ? 0.29 : 0.25, iris: s.eye, lash: 0.07, shockR: 0.2 },
+  // thin, short brows; the bias keeps the resting brow soft (level, not frowning) under the peaked hairline
+  brow: { x0: 0.27, x1: 0.42, y: -0.2, w: 0.026, arc: true },
+  bias: { browIn: -2.5, browInR: -2.5, browOut: 3, browOutR: 3 },
+  mouth: { x: 0, y: big ? 0.56 : 0.5, w: 0.11, h: 0.24, line: "#c23b4e", lw: 0.032, inside: "#6e1f33", tongue: "#df5e96", grow: 2.4 },
+  blush: { x: 0.5, y: big ? 0.5 : 0.44, rx: 0.19, ry: 0.16, color: "#eeacb9", ticks: "#d9475e", always: true },
 });
 export const stickerDesign = (s: Sticker): Design => {
   const skin = s.skin ?? "#f7e8e1", accent = s.accent ?? s.tips ?? s.hair, robe = (s.outfit ?? "robe") === "robe", build = s.build ?? "full";
@@ -269,20 +180,21 @@ export const stickerDesign = (s: Sticker): Design => {
     name: `sticker-${build}-${robe ? "robe" : "suit"}`, body,
     colors: { skin, top: s.top, pants: s.pants, shoes: s.shoes ?? mixHex(s.pants, SINK, 0.5), line: SINK },
     // near-flat: skin barely shades; cloth and hair take one gentle violet step
-    shadeOf: (hex, k) => k >= 0.85 ? mulHex(hex, [0.98, 0.95, 0.97]) : mulHex(hex, [0.84, 0.78, 0.88]),
-    ink: 0.0042, inkBias: 0.2,
+    shadeOf: (hex, k) => k >= 0.85 ? mulHex(hex, [0.985, 0.965, 0.98]) : mulHex(hex, [0.9, 0.85, 0.93]),
+    ink: 0.005, inkBias: 0.25,
     head: { ears: false, deform: (p, R) => {
-      p.x *= 1.05;
-      if (p.y < 0) { const k = -p.y / R; p.x *= 1 - 0.22 * k ** 2.2; p.y *= 0.96; } // full cheeks, small round chin
+      p.x *= 1.12; // a soft square, clearly wider than tall
+      if (p.y < 0) { const k = -p.y / R; p.x *= (1 + 0.07 * Math.sin(Math.PI * k)) * (1 - 0.16 * k ** 2.6); p.y *= 0.9; } // full cheeks, a short round chin
       p.z *= 0.88;
     } },
-    face: { style: stickerStyle(s) },
+    face: { style: stickerStyle(s, build === "sticker") },
     hands: stickerHands(robe ? s.cuffs ?? mixHex(accent, SINK, 0.55) : undefined),
-    skirt: robe ? { color: skirtCol, waist: build === "full" ? 0.09 : 0.06, hem: build === "full" ? 0.075 : 0.05, flare: build === "full" ? 0.27 : 0.24, depth: 0.8,
+    skirt: robe ? { color: skirtCol, waist: build === "full" ? 0.09 : 0.06, hem: build === "full" ? 0.3 : 0.17, flare: build === "full" ? 0.25 : 0.27, depth: 0.85,
       tex: (g, w, h) => { // a sash at the waist, a seam and a button line down the front (u 0.5), a darker hem band
-        g.fillStyle = sash; g.fillRect(0, 0, w, h * 0.075); g.fillStyle = mixHex(skirtCol, SINK, 0.2); g.fillRect(0, h * 0.965, w, h * 0.035);
+        g.fillStyle = sash; g.fillRect(0, 0, w, h * 0.075); g.fillStyle = mixHex(skirtCol, SINK, 0.18); g.fillRect(0, h * 0.86, w, h * 0.14); // a ruffle band with a scalloped seam
+        g.strokeStyle = SINK; g.lineWidth = 3; g.beginPath(); for (let i = 0; i <= 24; i++) { const x = (i / 24) * w; i ? g.quadraticCurveTo(x - w / 48, h * 0.895, x, h * 0.86) : g.moveTo(x, h * 0.86); } g.stroke();
         g.strokeStyle = SINK; g.lineWidth = 3; g.beginPath(); g.moveTo(0, h * 0.075); g.lineTo(w, h * 0.075); g.moveTo(w * 0.5, h * 0.075); g.lineTo(w * 0.5, h); g.stroke();
-        for (let i = 0; i < 6; i++) { g.beginPath(); g.arc(w * 0.5 + 12, h * (0.16 + i * 0.13), 6, 0, 7); g.fillStyle = mixHex(skirtCol, SINK, 0.5); g.fill(); }
+        for (let i = 0; i < 4; i++) { g.beginPath(); g.arc(w * 0.5 + 12, h * (0.2 + i * 0.17), 6, 0, 7); g.fillStyle = mixHex(skirtCol, SINK, 0.5); g.fill(); }
       } } : undefined,
     torsoFront: (g, B) => {
       g.strokeStyle = SINK; g.lineWidth = B.torsoW * 0.05; g.lineJoin = "round"; const W = B.torsoW, chin = -(B.headY - B.headR * 0.96 - B.shY), waist = B.shY - B.hipY;

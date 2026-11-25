@@ -15,7 +15,7 @@ export type HairExtra =
   | { kind: "bun"; size?: number }
   | { kind: "braid"; len?: number; side?: -1 | 1 }
   | { kind: "sidelock"; side: -1 | 1; len?: number }
-  | { kind: "curl" } | { kind: "ahoge" }
+  | { kind: "curl"; size?: number; thick?: number } | { kind: "ahoge"; size?: number }
   | { kind: "spikes"; count?: number; len?: number };
 export type HairSpec = {
   color: string; tips?: string; shade?: number;
@@ -26,10 +26,14 @@ export type HairSpec = {
     /** how low the hair reaches beside the face (sideY) and at the back of the neck (napeY), in R; defaults follow back */
     sideY?: number; napeY?: number };
   /** side curtains down past the cheeks: len = how far below the head centre (R) */
-  sides?: { len?: number; width?: number };
+  sides?: { len?: number; width?: number;
+    /** flare = the ends kick outward by this much (R) and taper to a point (0 = straight, the default) */
+    flare?: number };
   /** the back: short (the cap only), bob (the cap reaches low), long (a sheet down the back) */
   back?: "short" | "bob" | "long"; backLen?: number;
   extras?: HairExtra[];
+  /** decorative lighter spots painted on the cap (a sticker-style mark, not light): [yaw deg, pitch deg up, radius in R] */
+  spots?: { color: string; at: [number, number, number][] };
 };
 
 const v = (x: number, y: number, z: number) => new THREE.Vector3(x, y, z);
@@ -70,9 +74,11 @@ export const hairPart = (H: HairSpec): Part => ({
     g.add(k.inked(shell, hm));
     // ---- side curtains (static: they sit on the cheeks) ----
     if (H.sides) for (const s of [-1, 1]) {
-      const L = H.sides.len ?? 0.6, w = H.sides.width ?? 0.27, pts = [v(s * 0.9 * R, 0.4 * R, 0.02 * R), v(s * 1.0 * R, 0, 0.06 * R), v(s * 0.99 * R, -L * R, 0.08 * R)];
-      g.add(k.inked(strandGeo(pts, w * R, 0.2, 0.55), hm));
-      if (H.tips) g.add(k.inked(strandGeo(pts, w * R * 1.04, 0.2, 0.57, 0.78, 1), tip));
+      const L = H.sides.len ?? 0.6, w = H.sides.width ?? 0.27, fl = H.sides.flare ?? 0, tp = fl ? 0.8 : 0.2;
+      const pts = fl ? [v(s * 0.9 * R, 0.4 * R, 0.02 * R), v(s * 1.02 * R, -0.1 * R, 0.08 * R), v(s * 1.04 * R, -L * 0.75 * R, 0.1 * R), v(s * (1.04 + fl) * R, -L * R, 0.08 * R)]
+        : [v(s * 0.9 * R, 0.4 * R, 0.02 * R), v(s * 1.0 * R, 0, 0.06 * R), v(s * 0.99 * R, -L * R, 0.08 * R)];
+      g.add(k.inked(strandGeo(pts, w * R, tp, 0.55), hm));
+      if (H.tips) g.add(k.inked(strandGeo(pts, w * R * 1.04, tp, 0.57, fl ? 0.62 : 0.78, 1), tip));
     }
     // a hanging piece: built along +rest from its pivot, rotated each pose
     const hanging = (at: THREE.Vector3, rest: THREE.Vector3, build: (grp: THREE.Group) => void, hang: number, sway = 1) => {
@@ -128,14 +134,17 @@ export const hairPart = (H: HairSpec): Part => ({
           if (H.tips) { const tp = new THREE.ConeGeometry(R * 0.11, R * L * 0.42, 4, 1); tp.scale(1, 1, 0.55); b.add(k.inked(tp, tip, [0, R * L * 0.32, 0])); }
         }
       } else if (e.kind === "curl") {
-        const pts = [v(0, R * 1.0, -R * 0.05), v(R * 0.04, R * 1.25, -R * 0.05)];
-        for (let i = 0; i <= 16; i++) { const a = Math.PI + (i / 16) * Math.PI * 1.7, r0 = R * (0.2 - 0.1 * (i / 16)); pts.push(v(R * 0.22 - Math.cos(a) * r0, R * 1.42 + Math.sin(a) * r0, -R * 0.05)); }
-        g.add(k.inked(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), 64, R * 0.04, 8, false), tip, undefined, undefined, true, false));
+        const z = e.size ?? 1, pts = [v(0, R * 1.0, -R * 0.05), v(R * 0.04 * z, R * (1 + 0.25 * z), -R * 0.05)];
+        for (let i = 0; i <= 16; i++) { const a = Math.PI + (i / 16) * Math.PI * 1.7, r0 = R * z * (0.2 - 0.1 * (i / 16)); pts.push(v(R * 0.22 * z - Math.cos(a) * r0, R * (1 + 0.42 * z) + Math.sin(a) * r0, -R * 0.05)); }
+        g.add(k.inked(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), 64, R * (e.thick ?? 0.04), 8, false), tip, undefined, undefined, true, false));
       } else if (e.kind === "ahoge") {
-        const pts = [v(0, 1.0 * R, 0), v(0.05 * R, 1.35 * R, 0.12 * R), v(0.25 * R, 1.48 * R, 0.25 * R), v(0.38 * R, 1.32 * R, 0.3 * R)];
-        g.add(k.inked(strandGeo(pts, 0.07 * R, 0.85, 0.6), hm, undefined, undefined, true, false));
+        const z = e.size ?? 1, pts = [v(0, 1.0 * R, 0), v(0.05 * z * R, (1 + 0.35 * z) * R, 0.12 * R), v(0.25 * z * R, (1 + 0.48 * z) * R, 0.25 * R), v(0.38 * z * R, (1 + 0.32 * z) * R, 0.3 * R)];
+        g.add(k.inked(strandGeo(pts, 0.07 * z * R, 0.85, 0.6), hm, undefined, undefined, true, false));
       }
     }
+    if (H.spots) { const sm2 = k.toon(H.spots.color, 1), zAx = v(0, 0, 1);
+      for (const [yw, pt, r] of H.spots.at) { const a = (yw * Math.PI) / 180, b = (pt * Math.PI) / 180, n = v(Math.sin(a) * Math.cos(b), Math.sin(b), Math.cos(a) * Math.cos(b)), rv = R * C.volume * 1.005;
+        const d = k.inked(k.SPH, sm2, [n.x * rv * C.wide, n.y * rv, n.z * rv * 0.93], [r * R, r * R, 0.012 * R], false, false); d.quaternion.setFromUnitVectors(zAx, n); g.add(d); } }
     g.userData.hangs = hangs;
     return g;
   },

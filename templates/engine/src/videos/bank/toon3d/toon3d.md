@@ -3,7 +3,7 @@
 The three files:
 - `toon3d.ts` is the engine.
 - `poses3d.ts` holds the poses.
-- `designs3d.ts` holds the designs.
+- `designs3d.ts` holds the designs: `ricksDesign`, the default. All these files are in `bank/toon3d/`; parked designs are in `bank/toon3d/parked/`.
 
 The test sheets are built by `scripts/toon3dsheet.ts`. Each page is the file name plus `?p=`:
 
@@ -11,12 +11,12 @@ The test sheets are built by `scripts/toon3dsheet.ts`. Each page is the file nam
 |---|---|
 | `?p=turn` | 8-angle turntables |
 | `?p=poses` | every preset |
-| `?p=designs` | the same poses on four designs |
+| `?p=designs` | the same poses on the adult, stout and kid builds |
 | `?p=loop` | a 64-frame motion loop |
 | `?p=ricks` | the Ricks Clips build: turntable, four people, 12 poses |
 | `?p=ricksdbg` | heads-tall check for the Ricks builds |
 | `?p=faces` | the face engine: 24 emotions on two styles, a blend strip, talk over an emotion, film-size faces |
-| `?p=sticker` | the sticker-chibi build: turntable, three people, a face row, 12 poses |
+| `?p=sticker` | PARKED: the sticker-chibi build (not in use) |
 | `?p=hair` | the hair engine: 12 hairstyles from the front and back, and one style through 12 poses (hanging, sway, lift) |
 
 Build and screenshot the sheets from the project root (headless Chrome needs SwiftShader for WebGL; `--disable-gpu` gives a blank canvas):
@@ -32,11 +32,12 @@ Window sizes: `turn` is 3240x1680, `poses` is 3600x3360 and `loop` is 2880x4480.
 ## Use
 
 ```ts
-import { buildCharacter, mix3 } from "./toon3d";
-import { POSES3, cycles3, act3 } from "./poses3d";
-import { ricksDesign, chibiDesign, stickerDesign } from "./designs3d";
+// paths from a file in bank/ (from scenes/ use "../toon3d/...")
+import { buildCharacter, mix3 } from "./toon3d/toon3d";
+import { POSES3, cycles3, act3 } from "./toon3d/poses3d";
+import { ricksDesign } from "./toon3d/designs3d";
 
-const ch = buildCharacter(ricksDesign({ top: "#3f8f86" }));   // the standard; or chibiDesign(OFFICIAL), stickerDesign({...}), or your own Design
+const ch = buildCharacter(ricksDesign({ top: "#3f8f86" }));   // the default; or your own Design
 scene.add(ch.root);
 // every frame (pure function of the pose):
 ch.pose({ ...POSES3.point, expr: "smug", yaw: 30, x: 1.2 });
@@ -118,7 +119,11 @@ Use `ricksDesign` unless a film asks for another look. It replaced the old `bean
 
 `ricksDesign(r)` matches the measured Ricks Clips characters (`references/reports/characters.md`). Adults stand **3.5 heads tall** (head 0.5 m, 1.75 m), `build: "stout"` is the same height and wider, and `build: "kid"` is 2.85 heads. Options: `skin`, `top`, `pants`, `shoes`, `hair: { color, style: "short" | "side" }`, `hat: { color, kind: "cap" | "beanie" | "bowler" | "hardhat" }`, `detail: ["collar", "buttons", "belt"]` and `skeptic` (the facing-side brow sits higher). Faces: `neutral` (lidded deadpan, the default), `stern`, `smug`, `smile`, `grin`, `laugh`, `sad`, `nervous` and `shock`. Check the height with `?p=ricksdbg`.
 
-## The sticker-chibi build
+## The sticker-chibi build (PARKED, not in use)
+
+Faizal dropped chibi characters on 2026-11-25. `chibiDesign` and `stickerDesign` now live in `parked/designs_parked.ts` (with `parked/chibi.ts`). Import them from there only if he asks for them again. The notes below are kept for that case.
+
+Sticker options added in look pass 2: `ahoge`, `spots` (lighter hair spots, on by default), hair `sides.flare`, `curl`/`ahoge` `size`. `build: "sticker"` (2.5 heads) gets bigger eyes. The last three cells of the sheet's row 2 show the short build.
 
 `stickerDesign(s)` is the complete figure by default: **4.5 heads** to the hair top (check with `?p=stickerdbg`), with a wide soft-square head, big eyes set low with a heavy lash flick, flat blush with red ticks, a tiny red mouth that opens huge and a heavy dark-violet line.
 - **Outfit:** `outfit: "robe"` (the default) is a tunic with sloped shoulders, bell sleeves, dark cuffs, a scarf drape, a sash and a long A-line skirt with a button line. `outfit: "suit"` is a jacket with lapels and a tie over trousers.
@@ -140,7 +145,7 @@ Use `ricksDesign` unless a film asks for another look. It replaced the old `bean
 
 ## Add a design
 
-Copy `ricksDesign` (or `chibiDesign` / `stickerDesign`) and change these:
+Copy `ricksDesign` and change these:
 
 1. **`body`, the proportions in metres.** Checks:
    - `thigh + shin + ankleUp ≈ hipY`;
@@ -186,7 +191,7 @@ The engine and the poses never change for a new design.
 
 ## Status (2026-11-25)
 
-- **Built:** the engine, about 60 poses, the cycles, and four designs (ricks, the standard; chibi, tall, sticker), the face engine and the hair engine. Tested on the turn, poses, designs, loop, ricks, sticker, faces and hair sheets only.
+- **Built:** the engine, about 60 poses, the cycles, and the default design, ricks (chibi, tall and sticker are parked), the face engine and the hair engine. Tested on the turn, poses, designs, loop, ricks, sticker, faces and hair sheets only.
 - **Not yet used in a rendered film:** the first one is the US immigrants film. Expect fixes there to come back here.
 - **Known gaps:**
   - Lying face-down needs a camera clear of the head.
