@@ -28,7 +28,7 @@ The `ricksDesign` build stands 3.5 heads tall. It has a round deadpan head, a be
 
 ![ricks build](assets/ricks.png)
 
-The `stickerDesign` build is a 2.5-head sticker chibi. It has big low-set eyes, flat blush, a heavy violet line, and hair cut into broad bang points with one signature piece:
+The `stickerDesign` build is a full 4.5-head figure with a sticker-chibi face. It comes in a robe (bell sleeves, a sash, and a long skirt that follows the legs) or a suit, and it has big low-set eyes, flat blush and a heavy violet line:
 
 ![sticker build](assets/sticker.png)
 

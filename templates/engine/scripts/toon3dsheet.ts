@@ -93,26 +93,35 @@ if (p === "ricks") {
 if (p === "sticker") {
   // our own cast in the sticker-chibi build: a turntable, three people x three beats, a face row, the 12 poses
   const CAST: [string, Sticker][] = [
-    ["june", { hair: "#7a4630", tips: "#f08a6a", eye: "#4f9a5e", top: "#e8b84a", accent: "#c75b3a", pants: "#4a4a6a", style: "bob", curl: true }],
-    ["pip", { hair: "#2e2a4a", tips: "#7fd6c2", eye: "#3f9c9a", top: "#a98fd6", accent: "#7fd6c2", pants: "#4a4466", style: "spiky" }],
-    ["olive", { skin: "#f3dccb", hair: "#d99a4e", tips: "#f2d27a", eye: "#c9762e", top: "#8fb59a", accent: "#f2d27a", pants: "#5a5248", style: "buns" }],
+    ["june", { hair: "#7a4630", tips: "#f08a6a", eye: "#4f9a5e", top: "#e8b84a", accent: "#c75b3a", skirt: "#3f7f86", cuffs: "#4a2a24", pants: "#4a4a6a", style: "bob", curl: true }],
+    ["pip", { hair: "#2e2a4a", tips: "#7fd6c2", eye: "#3f9c9a", top: "#5a6fb5", tie: "#7fd6c2", pants: "#3a3f66", style: "spiky", outfit: "suit" }],
+    ["olive", { skin: "#f3dccb", hair: "#d99a4e", tips: "#f2d27a", eye: "#c9762e", top: "#8fb59a", accent: "#f2d27a", skirt: "#efe3c8", cuffs: "#5a5248", pants: "#5a5248", style: "buns" }],
   ];
   const mk = (s: Sticker) => () => buildCharacter(stickerDesign(s));
   const pick: PoseName3[] = ["stand", "wave", "point", "facepalm", "crossArms", "sit", "kneel", "crouch", "fallBack", "kick", "carry", "cheer"];
   const yaws = [0, 30, 60, 90, 135, 180, 225, 270, 315, 330, 345, 20];
   const beats: [PoseName3, string][] = [["stand", "neutral"], ["point", "smug"], ["cheer", "laugh"]];
+  const walkF = [0, 0.25, 0.5];
   const faces = ["neutral", "smile", "grin", "laugh", "smug", "stern", "sad", "nervous", "shock"];
   out.width = CW * 12; out.height = CH * 4; g.fillStyle = "#c9dbe6"; g.fillRect(0, 0, out.width, out.height);
   let k = show("s0", mk(CAST[0][1])); k.pose({ expr: "neutral" });
   yaws.forEach((yw, i) => { blob.position.set(0, 0.002, 0); shoot(yw, 6, 5.0, 0.85); cell(i * CW, 0, i ? `${yw}°` : `sticker: ${yw}°`); });
+  // the 2.5-head crop build of the same character, and a walk, in the last row slots are below
   CAST.forEach(([n, s], ci) => { k = show("s" + ci, mk(s));
     beats.forEach(([pn, ex], bi) => { k.pose({ ...(POSES3[pn] as Pose3), expr: ex }); shoot(24, 6, 5.0, 0.85); cell((ci * 3 + bi) * CW, CH, `${n}: ${ex}`); }); });
   k = show("s0", mk(CAST[0][1]));
-  faces.forEach((ex, i) => { k.pose({ expr: ex, turn: i % 2 ? 12 : -8 }); shoot(i % 3 === 2 ? 25 : 8, 4, 2.2, 1.32); cell(i * CW, 2 * CH, ex); });
-  k = show("s1", mk(CAST[1][1])); ["neutral", "grin", "shock"].forEach((ex, i) => { k.pose({ expr: ex }); shoot(-20, 4, 2.2, 1.32); cell((9 + i) * CW, 2 * CH, `pip: ${ex}`); });
+  faces.forEach((ex, i) => { k.pose({ expr: ex, turn: i % 2 ? 12 : -8 }); shoot(i % 3 === 2 ? 25 : 8, 4, 1.5, 1.42); cell(i * CW, 2 * CH, ex); });
+  k = show("sw", mk(CAST[0][1])); walkF.forEach((f, i) => { k.pose({ ...cycles3.walk(f), yaw: 70 }); shoot(10, 6, 5.0, 0.85); cell((9 + i) * CW, 2 * CH, `walk ${f}`); });
+  k = show("s1", mk(CAST[0][1])); // keep the walker out of the next row
   k = show("s0", mk(CAST[0][1]));
   pick.forEach((n, i) => { k.pose({ ...(POSES3[n] as Pose3), prop: n === "carry" ? "box" : undefined, expr: n === "facepalm" ? "sad" : n === "cheer" ? "laugh" : n === "fallBack" ? "shock" : n === "crossArms" ? "smug" : "neutral" });
     shoot(28, 8, 5.0, 0.85); cell(i * CW, 3 * CH, n); });
+}
+if (p === "stickerdbg") { // heads tall = hair top / (hair top - chin)
+  const lines = (["full", "sticker"] as const).map((b) => { const k = buildCharacter(stickerDesign({ hair: "#7a4630", eye: "#4f9a5e", top: "#e8b84a", pants: "#4a4a6a", style: "bob", build: b })); k.pose({});
+    const R = k.design.body.headR, hy = k.joints().head.y, top = hy + 1.08 * R, chin = hy - 0.96 * R;
+    return `${b}: hair top ${top.toFixed(3)} m, chin ${chin.toFixed(3)}, head ${(top - chin).toFixed(3)} m, ${(top / (top - chin)).toFixed(2)} heads`; });
+  document.body.innerHTML = "<pre id=o>" + lines.join("\n") + "</pre>";
 }
 if (p === "ricksdbg") { // head heights: total height / head height (head height = 2 x 0.93 R)
   const lines = (["adult", "stout", "kid"] as const).map((b) => { const k = buildCharacter(ricksDesign({ top: "#3f8f86", build: b })); k.pose({}); k.root.updateMatrixWorld(true);

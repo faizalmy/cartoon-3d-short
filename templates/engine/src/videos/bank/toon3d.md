@@ -76,7 +76,23 @@ All angles are in degrees, and the character faces +z.
 
 ## The sticker-chibi build
 
-`stickerDesign(s)` is a 2.5-head sticker chibi: a wide soft-square head, big eyes set low with a heavy lash flick, flat blush with red ticks, a tiny red mouth that opens huge and a heavy dark-violet line. Options: `hair`, `tips` (accent ends), `eye` (iris colour), `top`, `accent` (the scarf V), `pants`, `shoes`, `skin`, `style: "bob" | "spiky" | "buns"` and `curl` (a curl antenna). Faces: `neutral`, `smile`, `grin`, `laugh`, `smug` (":3"), `stern`, `sad`, `nervous` and `shock`.
+`stickerDesign(s)` is the complete figure by default: **4.5 heads** to the hair top (check with `?p=stickerdbg`), with a wide soft-square head, big eyes set low with a heavy lash flick, flat blush with red ticks, a tiny red mouth that opens huge and a heavy dark-violet line.
+- **Outfit:** `outfit: "robe"` (the default) is a tunic with sloped shoulders, bell sleeves, dark cuffs, a scarf drape, a sash and a long A-line skirt with a button line. `outfit: "suit"` is a jacket with lapels and a tie over trousers.
+- **Build:** `build: "sticker"` is the 2.5-head crop look.
+- **Options:** `hair`, `tips`, `eye`, `top`, `accent`, `skirt`, `cuffs`, `sash`, `tie`, `pants`, `shoes`, `skin`, `style: "bob" | "spiky" | "buns"` and `curl`.
+- **Faces:** `neutral`, `smile`, `grin`, `laugh`, `smug`, `stern`, `sad`, `nervous` and `shock`.
+- **Hands:** open and flat hands have fingers.
+- **Skirt limit:** a front thigh can poke out of the skirt in kneel and kick.
+
+### Engine: skirts and bell sleeves (any design)
+
+- `Design.skirt = { color, waist, hem, flare, depth?, tex? }` adds a long skirt or robe. It is a surface swept around both legs and rebuilt every pose, so it swings in a walk and drapes over the knees when seated.
+  - `waist` is the top, in metres above the hip joint.
+  - `hem` is the hem's height above the ground when standing.
+  - `flare` is the hem radius.
+  - `tex(g, w, h)` paints the cloth: u runs around from the back (the front is u 0.5), v runs from waist to hem.
+- `Body.sleeveFlare` widens the sleeve toward the wrist (e.g. 2.1). `Body.sleeveFrom` sets where the widening starts along the arm (default 0.5).
+- `defaultHands` is exported, so a design can wrap the stock hands (e.g. add a cuff) and override only some shapes.
 
 ## Add a design
 

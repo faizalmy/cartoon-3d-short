@@ -9,7 +9,7 @@
 // foreArm reaches about the hip, thigh + shin + ankleUp ~= hipY), give it a face drawing and parts. Nothing in the
 // engine or the poses changes.
 import * as THREE from "three";
-import { Body, Design, Kit, Part, Pose3, lighten, shadeDefault } from "./toon3d";
+import { Body, Design, Kit, Part, Pose3, Hand, defaultHands, lighten, shadeDefault } from "./toon3d";
 import { Chibi, ChibiExpr, drawChibiFace } from "./chibi";
 
 const SU = 0.00216; // the 2D card's design unit in metres (1000 units = 2.16 m)
@@ -286,11 +286,39 @@ export const ricksDesign = (r: Ricks): Design => {
 export type Sticker = {
   skin?: string; hair: string; tips?: string; eye: string; top: string; accent?: string; pants: string; shoes?: string;
   style: "bob" | "spiky" | "buns"; curl?: boolean;
+  /** full = the complete figure, 4.5 heads (default); sticker = the 2.5-head crop look */
+  build?: "full" | "sticker";
+  /** robe = tunic with bell sleeves, dark cuffs, a scarf drape, a sash and a long A-line skirt with a button line;
+   *  suit = jacket with lapels and a tie over trousers */
+  outfit?: "robe" | "suit";
+  skirt?: string; cuffs?: string; sash?: string; tie?: string;
 };
 const SINK = "#1d062e";
-const stickerBody: Body = { headR: 0.33, headY: 1.35, neckY: 1.03, neckR: 0.03, shY: 0.98, shW: 0.16, hipY: 0.63, hipW: 0.075, torsoW: 0.17, torsoD: 0.13,
-  torsoTop: 0.04, upArm: 0.18, foreArm: 0.17, thigh: 0.28, shin: 0.28, ankleUp: 0.07, armR: 0.05, legR: 0.055, handR: 0.05, footL: 0.12,
-  torsoShape: (t) => (1.06 - 0.12 * t) * (t < 0.82 ? 1 : Math.cos(((t - 0.82) / 0.18) * Math.PI * 0.4)) }; // a soft sweater, a little wider at the hem
+// sloped, narrow shoulders: the torso rounds off early into the neck
+const slope = (t: number) => (1.04 - 0.1 * t) * (t < 0.7 ? 1 : Math.cos(((t - 0.7) / 0.3) * Math.PI * 0.42));
+const stickerBody = (build: Sticker["build"], robe: boolean): Body => build === "sticker"
+  ? { headR: 0.33, headY: 1.35, neckY: 1.03, neckR: 0.03, shY: 0.98, shW: 0.16, hipY: 0.63, hipW: 0.075, torsoW: 0.17, torsoD: 0.13, torsoTop: 0.04,
+      upArm: 0.18, foreArm: 0.17, thigh: 0.28, shin: 0.28, ankleUp: 0.07, armR: 0.05, legR: 0.055, handR: 0.05, footL: 0.12, torsoShape: slope, sleeveFlare: robe ? 1.7 : 1.1, sleeveFrom: 0.4 }
+  // full figure: hair top 1.70 m, head with hair ~0.38 m = 4.5 heads; chin to sash one head; hands at the upper thigh
+  : { headR: 0.185, headY: 1.5, neckY: 1.28, neckR: 0.028, shY: 1.25, shW: 0.115, hipY: 0.86, hipW: 0.065, torsoW: 0.125, torsoD: 0.095, torsoTop: 0.05,
+      upArm: 0.255, foreArm: 0.245, thigh: 0.39, shin: 0.39, ankleUp: 0.08, armR: 0.034, legR: 0.04, handR: 0.042, footL: 0.1, torsoShape: slope,
+      sleeveFlare: robe ? 2.1 : 1.15, sleeveFrom: 0.45 };
+/** hands with drawn-style fingers (open, flat), mittens for the rest, all with a dark cuff band reaching into the sleeve */
+const stickerHands = (cuff?: string): Partial<Record<Hand, (k: Kit, s: number) => THREE.Object3D>> => {
+  const fingers = (k: Kit, s: number, spread: number) => { const h = k.B.handR, sk = k.toon(k.D.colors.hand ?? k.D.colors.skin, 0.88), g = new THREE.Group();
+    g.add(k.inked(SPHERE, sk, [0, -0.4 * h, 0], [0.95 * h, 0.85 * h, 0.5 * h]));
+    for (let f = 0; f < 4; f++) { const x = (f - 1.5) * 0.42 * h, c = k.inked(new THREE.CapsuleGeometry(0.19 * h, (f === 0 || f === 3 ? 0.5 : 0.68) * h, 4, 8), sk, [x * (1 + spread), -1.2 * h + Math.abs(f - 1.5) * 0.12 * h, 0]);
+      c.rotation.z = (f - 1.5) * spread * 0.35; g.add(c); }
+    const th = k.inked(new THREE.CapsuleGeometry(0.2 * h, 0.5 * h, 4, 8), sk, [-s * 0.95 * h, -0.5 * h, 0.15 * h]); th.rotation.z = -s * 0.9; g.add(th);
+    return g; };
+  const withCuff = (f: (k: Kit, s: number) => THREE.Object3D) => (k: Kit, s: number) => { const g = new THREE.Group(); g.add(f(k, s));
+    if (cuff) g.add(k.inked(new THREE.CylinderGeometry(k.B.handR * 0.78, k.B.handR * 0.86, k.B.handR * 1.3, 16), k.toon(cuff, 0.8), [0, k.B.handR * 0.45, 0]));
+    return g; };
+  const out: Partial<Record<Hand, (k: Kit, s: number) => THREE.Object3D>> = {};
+  for (const n of Object.keys(defaultHands) as Hand[]) out[n] = withCuff(n === "open" ? (k, s) => fingers(k, s, 0.25) : n === "flat" ? (k, s) => fingers(k, s, 0) : defaultHands[n]);
+  return out;
+};
+const SPHERE = new THREE.SphereGeometry(1, 24, 16);
 const stickerHair = (s: Sticker): Part => ({ socket: "head", build: (k) => {
   const R = k.R, g = new THREE.Group(), hm = k.toon(s.hair, 0.8), tip = s.tips ? k.toon(s.tips, 0.8) : hm;
   const long = s.style === "bob";
@@ -381,9 +409,10 @@ const stickerFace = (s: Sticker) => (g: CanvasRenderingContext2D, p: Pose3) => {
   }
 };
 export const stickerDesign = (s: Sticker): Design => {
-  const skin = s.skin ?? "#f7e8e1", accent = s.accent ?? s.tips ?? s.hair;
+  const skin = s.skin ?? "#f7e8e1", accent = s.accent ?? s.tips ?? s.hair, robe = (s.outfit ?? "robe") === "robe", build = s.build ?? "full";
+  const skirtCol = s.skirt ?? mixHex(s.top, s.pants, 0.55), sash = s.sash ?? mixHex(skirtCol, SINK, 0.45), body = stickerBody(build, robe);
   return {
-    name: `sticker-${s.style}`, body: stickerBody,
+    name: `sticker-${build}-${robe ? "robe" : "suit"}`, body,
     colors: { skin, top: s.top, pants: s.pants, shoes: s.shoes ?? mixHex(s.pants, SINK, 0.5), line: SINK },
     // near-flat: skin barely shades; cloth and hair take one gentle violet step
     shadeOf: (hex, k) => k >= 0.85 ? mulHex(hex, [0.98, 0.95, 0.97]) : mulHex(hex, [0.84, 0.78, 0.88]),
@@ -394,11 +423,26 @@ export const stickerDesign = (s: Sticker): Design => {
       p.z *= 0.88;
     } },
     face: { draw: stickerFace(s) },
-    torsoFront: (g, B) => { // a scarf V in the accent colour, a thin belt line
-      g.strokeStyle = SINK; g.lineWidth = 0.008; g.lineJoin = "round"; const W = B.torsoW;
-      g.beginPath(); g.moveTo(-W * 0.75, -0.03); g.lineTo(0, W * 0.75); g.lineTo(W * 0.75, -0.03); g.lineTo(W * 0.4, -0.03); g.lineTo(0, W * 0.35); g.lineTo(-W * 0.4, -0.03); g.closePath();
-      g.fillStyle = accent; g.fill(); g.stroke();
-      const y = B.shY - B.hipY - 0.02; g.beginPath(); g.moveTo(-W * 1.2, y); g.lineTo(W * 1.2, y); g.lineWidth = 0.012; g.stroke();
+    hands: stickerHands(robe ? s.cuffs ?? mixHex(accent, SINK, 0.55) : undefined),
+    skirt: robe ? { color: skirtCol, waist: build === "full" ? 0.09 : 0.06, hem: build === "full" ? 0.075 : 0.05, flare: build === "full" ? 0.27 : 0.24, depth: 0.8,
+      tex: (g, w, h) => { // a sash at the waist, a seam and a button line down the front (u 0.5), a darker hem band
+        g.fillStyle = sash; g.fillRect(0, 0, w, h * 0.075); g.fillStyle = mixHex(skirtCol, SINK, 0.2); g.fillRect(0, h * 0.965, w, h * 0.035);
+        g.strokeStyle = SINK; g.lineWidth = 3; g.beginPath(); g.moveTo(0, h * 0.075); g.lineTo(w, h * 0.075); g.moveTo(w * 0.5, h * 0.075); g.lineTo(w * 0.5, h); g.stroke();
+        for (let i = 0; i < 6; i++) { g.beginPath(); g.arc(w * 0.5 + 12, h * (0.16 + i * 0.13), 6, 0, 7); g.fillStyle = mixHex(skirtCol, SINK, 0.5); g.fill(); }
+      } } : undefined,
+    torsoFront: (g, B) => {
+      g.strokeStyle = SINK; g.lineWidth = B.torsoW * 0.05; g.lineJoin = "round"; const W = B.torsoW, chin = -(B.headY - B.headR * 0.96 - B.shY), waist = B.shY - B.hipY;
+      if (robe) { // a scarf drape from the shoulders to a point mid chest, and a centre seam
+        g.beginPath(); g.moveTo(0, chin + W * 0.6); g.lineTo(0, waist); g.stroke();
+        g.beginPath(); g.moveTo(-W * 0.95, chin - 0.02); g.quadraticCurveTo(-W * 0.7, waist * 0.35, 0, waist * 0.62); g.quadraticCurveTo(W * 0.7, waist * 0.35, W * 0.95, chin - 0.02);
+        g.lineTo(W * 0.35, chin - 0.02); g.lineTo(0, chin + W * 0.55); g.lineTo(-W * 0.35, chin - 0.02); g.closePath(); g.fillStyle = accent; g.fill(); g.stroke();
+      } else { // suit: shirt V, a tie, lapels, two buttons
+        const poly = (pts: [number, number][], fill: string) => { g.beginPath(); pts.forEach(([x, y], i) => (i ? g.lineTo(x, y) : g.moveTo(x, y))); g.closePath(); g.fillStyle = fill; g.fill(); g.stroke(); };
+        poly([[-W * 0.45, chin], [0, chin + W * 1.4], [W * 0.45, chin]], "#f7f3ee");
+        poly([[-W * 0.08, chin + W * 0.1], [W * 0.08, chin + W * 0.1], [W * 0.12, chin + W * 1.0], [0, chin + W * 1.2], [-W * 0.12, chin + W * 1.0]], s.tie ?? accent);
+        for (const sd of [-1, 1]) poly([[sd * W * 0.45, chin], [sd * W * 0.06, chin + W * 1.45], [sd * W * 0.32, chin + W * 0.9], [sd * W * 0.75, chin + W * 0.15]], mixHex(s.top, SINK, sd > 0 ? 0.15 : 0));
+        for (const yy of [1.75, 2.15]) { g.beginPath(); g.arc(W * 0.1, chin + W * yy, W * 0.05, 0, 7); g.fillStyle = mixHex(s.top, SINK, 0.5); g.fill(); }
+      }
     },
     parts: [stickerHair(s)],
   };

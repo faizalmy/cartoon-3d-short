@@ -49,7 +49,12 @@ export type Body = {
   armR: number; legR: number; handR: number; footL: number;
   /** torso radius multiplier along its height (0 = hips, 1 = top); default: a soft barrel rounding into the shoulders */
   torsoShape?: (t: number) => number;
+  /** sleeves widen toward the wrist: radius x sleeveFlare at the cuff (1 = straight, the default), from sleeveFrom along the arm (0.5) */
+  sleeveFlare?: number; sleeveFrom?: number;
 };
+/** a long skirt or robe that follows the legs (sit, kneel, walk). Heights in metres: waist above the hip joint, hem above the
+ *  ground when standing; flare = hem radius. tex draws the cloth (u around from the back, v from waist to hem; front = u 0.5) */
+export type Skirt = { color: string; waist: number; hem: number; flare: number; depth?: number; tex?: (g: CanvasRenderingContext2D, w: number, h: number) => void };
 export type Kit = {
   D: Design; B: Body; R: number;
   toon: (hex: string, k?: number) => THREE.Material;
@@ -84,6 +89,7 @@ export type Design = {
   inkBias?: number;
   /** soft shade edge (0 = one hard step, the default); ~0.2-0.4 gives a soft crescent */
   soft?: number;
+  skirt?: Skirt;
 };
 /** a held prop: built once; placed at the screen-right hand, or between both hands when two = true */
 export type PropDef = { build: (k: Kit) => THREE.Object3D; two?: boolean; dz?: number };
@@ -216,7 +222,7 @@ export type Character = {
 };
 
 // ---------------- default kit: hands, shoe, props ----------------
-const defaultHands: Record<Hand, (k: Kit, s: number) => THREE.Object3D> = {
+export const defaultHands: Record<Hand, (k: Kit, s: number) => THREE.Object3D> = {
   open: (k, s) => { const h = k.B.handR, sk = k.toon(k.D.colors.hand ?? k.D.colors.skin, 0.88), g = new THREE.Group();
     g.add(k.inked(SPH, sk, [0, -0.3 * h, 0], [h, 1.17 * h, 0.75 * h])); g.add(k.inked(SPH, sk, [-s * 0.75 * h, -0.05 * h, 0.45 * h], [0.35 * h, 0.6 * h, 0.35 * h])); return g; },
   fist: (k) => k.inked(SPH, k.toon(k.D.colors.hand ?? k.D.colors.skin, 0.88), [0, -0.25 * k.B.handR, 0], [k.B.handR, k.B.handR, 0.95 * k.B.handR]),
@@ -305,6 +311,53 @@ export const buildCharacter = (D: Design): Character => {
   const hands = [new THREE.Group(), new THREE.Group()], feet = [new THREE.Group(), new THREE.Group()];
   hands.forEach((h) => chest.add(h)); feet.forEach((f, i) => { pelvis.add(f); f.add((D.shoe ?? defaultShoe)(K, i ? 1 : -1)); });
   const handKit = { ...defaultHands, ...(D.hands ?? {}) }, handShape = ["", ""];
+  /** widen a tube toward its end (bell sleeves): scales each ring's offset from the curve */
+  const flare = (geo: THREE.TubeGeometry, curve: THREE.Curve<THREE.Vector3>, k: number, from: number) => {
+    if (k === 1) return geo;
+    const pa = geo.attributes.position, n = geo.parameters.tubularSegments, r = geo.parameters.radialSegments, c = new THREE.Vector3(), q = new THREE.Vector3();
+    for (let i = 0; i <= n; i++) { const u = i / n, f = 1 + (k - 1) * Math.pow(Math.max(0, (u - from) / (1 - from)), 1.6); curve.getPointAt(u, c);
+      for (let j = 0; j <= r; j++) { const ix = i * (r + 1) + j; q.fromBufferAttribute(pa, ix).sub(c).multiplyScalar(f).add(c); pa.setXYZ(ix, q.x, q.y, q.z); } }
+    geo.computeVertexNormals(); return geo;
+  };
+  // ---- skirt: a swept surface around the two legs, same topology every pose ----
+  const SK = D.skirt, SM = 16, SN = 40;
+  let skirtGeo: THREE.BufferGeometry | null = null;
+  if (SK) {
+    skirtGeo = new THREE.BufferGeometry(); const idx: number[] = [], uv: number[] = [];
+    for (let i = 0; i <= SM; i++) for (let j = 0; j <= SN; j++) uv.push(j / SN, 1 - i / SM);
+    for (let i = 0; i < SM; i++) for (let j = 0; j < SN; j++) { const a = i * (SN + 1) + j, b = a + SN + 1; idx.push(a, b, a + 1, b, b + 1, a + 1); }
+    skirtGeo.setIndex(idx); skirtGeo.setAttribute("position", new THREE.Float32BufferAttribute(new Float32Array((SM + 1) * (SN + 1) * 3), 3)); skirtGeo.setAttribute("uv", new THREE.Float32BufferAttribute(uv, 2));
+    let mat: THREE.Material = toon(SK.color);
+    if (SK.tex) { const c = document.createElement("canvas"); c.width = 512; c.height = 512; const g = c.getContext("2d")!; g.fillStyle = SK.color; g.fillRect(0, 0, 512, 512); SK.tex(g, 512, 512);
+      const tx = new THREE.CanvasTexture(c); tx.colorSpace = THREE.SRGBColorSpace; tx.anisotropy = 4;
+      mat = new THREE.ShaderMaterial({ vertexShader: toonVS, fragmentShader: toonFS, uniforms: { uBase: { value: new THREE.Color(SK.color) }, uShade: { value: new THREE.Color(shadeOf(SK.color, 0.78)) }, uSun: sunU, uMap: { value: tx }, uUseMap: { value: 1 }, uSoft: { value: soft } } }); }
+    pelvis.add(inked(skirtGeo, mat));
+  }
+  /** rebuild the skirt from the hip, knee and ankle of each leg (pelvis space) */
+  const placeSkirt = (legPts: THREE.Vector3[][]) => {
+    if (!SK || !skirtGeo) return;
+    const pa = skirtGeo.attributes.position as THREE.BufferAttribute, len = B.hipY + SK.waist - SK.hem, wR = B.torsoW * 1.08, depth = SK.depth ?? 0.85;
+    const at = (pts: THREE.Vector3[], sArc: number) => { // a point sArc metres down a leg polyline (above the hip: straight up)
+      if (sArc <= 0) return pts[0].clone().add(new THREE.Vector3(0, -sArc, 0));
+      for (let k = 0; k < pts.length - 1; k++) { const d = pts[k].distanceTo(pts[k + 1]); if (sArc <= d || k === pts.length - 2) return pts[k].clone().lerp(pts[k + 1], Math.min(1, sArc / d)); sArc -= d; }
+      return pts[pts.length - 1].clone();
+    };
+    const C: THREE.Vector3[] = [], A: THREE.Vector3[] = [], HS: number[] = [];
+    for (let i = 0; i <= SM; i++) { const sArc = -SK.waist + (i / SM) * len, l = at(legPts[0], sArc), r = at(legPts[1], sArc);
+      C.push(l.clone().add(r).multiplyScalar(0.5)); A.push(l.clone().sub(r)); }
+    const t = new THREE.Vector3(), a = new THREE.Vector3(), b = new THREE.Vector3(), P = new THREE.Vector3(), up = new THREE.Vector3(0, -1, 0);
+    for (let i = 0; i <= SM; i++) {
+      t.copy(C[Math.min(SM, i + 1)]).sub(C[Math.max(0, i - 1)]); if (t.lengthSq() < 1e-8) t.copy(up); t.normalize();
+      t.lerp(up, i < 3 ? 0.8 : 0.45).normalize(); // cloth hangs: rings lean toward vertical, so a seated skirt drapes over the knees
+      a.copy(A[i]).addScaledVector(t, -A[i].dot(t)); const half = a.length() / 2; if (half < 1e-4) a.set(1, 0, 0); else a.normalize();
+      b.crossVectors(a, t).normalize(); if (b.z < 0 && Math.abs(b.z) > 0.2) { b.negate(); a.negate(); }
+      const v = i / SM, base = wR + (SK.flare - wR) * Math.pow(v, 0.85), ra = Math.max(base, half + B.legR * 1.8), rb = Math.max(base * depth, B.legR * 2.2);
+      for (let j = 0; j <= SN; j++) { const th = (j / SN) * Math.PI * 2; // j = 0 at the back, SN/2 at the front (b points forward)
+        P.copy(C[i]).addScaledVector(a, Math.sin(th) * ra).addScaledVector(b, -Math.cos(th) * rb);
+        pa.setXYZ(i * (SN + 1) + j, P.x, P.y, P.z); }
+    }
+    pa.needsUpdate = true; skirtGeo.computeVertexNormals(); skirtGeo.computeBoundingSphere();
+  };
   // ---- parts (hair, hats, accessories) on sockets ----
   const sockets: Record<Socket, THREE.Object3D> = { root, head, neck, chest, pelvis, handL: hands[0], handR: hands[1] };
   for (const pt of D.parts ?? []) sockets[pt.socket].add(pt.build(K));
@@ -365,11 +418,12 @@ export const buildCharacter = (D: Design): Character => {
   const isProp = (o: THREE.Object3D) => { for (let q: THREE.Object3D | null = o; q; q = q.parent) if (q === propGrp) return true; return false; };
 
   const pose = (p: Pose3) => {
-    const ch = chains(p);
+    const ch = chains(p), legPts: THREE.Vector3[][] = [[], []];
     [-1, 1].forEach((s, i) => {
       const { arm, leg } = ch[i];
       const S = shoulder(s), E = S.clone().addScaledVector(arm.d, B.upArm * arm.st), H = E.clone().addScaledVector(arm.d2, B.foreArm * arm.st);
-      setGeo(arms[i], new THREE.TubeGeometry(new THREE.CatmullRomCurve3([S.clone().addScaledVector(arm.d, -B.armR * 0.6), S, E, H], false, "centripetal"), 28, B.armR, 12, false));
+      const armCurve = new THREE.CatmullRomCurve3([S.clone().addScaledVector(arm.d, -B.armR * 0.6), S, E, H], false, "centripetal");
+      setGeo(arms[i], flare(new THREE.TubeGeometry(armCurve, 28, B.armR, 12, false), armCurve, B.sleeveFlare ?? 1, B.sleeveFrom ?? 0.5));
       const hs: Hand = (i ? p.handR : p.handL) ?? "open";
       if (handShape[i] !== hs) { hands[i].clear(); hands[i].add(handKit[hs](K, s)); handShape[i] = hs; }
       hands[i].position.copy(H); hands[i].quaternion.setFromUnitVectors(new THREE.Vector3(0, -1, 0), arm.d2);
@@ -380,7 +434,9 @@ export const buildCharacter = (D: Design): Character => {
       } else setGeo(legs[i], new THREE.TubeGeometry(new THREE.CatmullRomCurve3([H0, Hp, Kn, A], false, "centripetal"), 28, B.legR, 12, false));
       const fa = ((i ? p.footR : p.footL) ?? 0) * D2R, shinPitch = Math.atan2(-leg.d2.z, -leg.d2.y);
       feet[i].position.copy(A).add(new THREE.Vector3(0, -B.ankleUp * 0.35, 0)); feet[i].rotation.set(-shinPitch * 0.7 - fa, s * 0.12, 0, "YXZ");
+      legPts[i] = [Hp, Kn, A];
     });
+    placeSkirt(legPts);
     // prop
     if ((p.prop ?? "") !== propKey) { propKey = p.prop ?? ""; propGrp.clear(); const def = p.prop ? propKit[p.prop] : undefined; if (def) propGrp.add(def.build(K)); }
     if (p.prop && propKit[p.prop]) {

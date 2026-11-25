@@ -77,8 +77,11 @@ User rules that apply:
     shadow side (`inkBias`), a soft lavender crescent on faces and a stronger soft fall-off on clothes (`soft`). Hair
     shells and low hats (cap, beanie, bowler, hard hat), up to a few clothing marks (collar, buttons, belt). Sheet:
     `?p=ricks`. Any new 3D character meant to match Ricks Clips uses this build unless asked otherwise.
-  - **Sticker chibi build (`stickerDesign`, 2026-11-25, Faizal loves the @spirited_smile character style):** about 2.5
-    heads to the hair top, a wide soft-square head (full cheeks, small round chin), big eyes set low and wide (heavy upper
+  - **Sticker chibi build (`stickerDesign`, 2026-11-25, Faizal loves the @spirited_smile character style; "follow the
+    complete design with full body"):** the default is the complete figure, **4.5 heads** (4.43 measured, `?p=stickerdbg`)
+    in a full outfit: `robe` (tunic with narrow sloped shoulders, bell sleeves, dark cuffs, a scarf drape, a sash, a long
+    A-line skirt with a button line that follows the legs) or `suit` (jacket, lapels, tie, trousers); hands with fingers.
+    `build: "sticker"` is the 2.5-head crop look. The head: a wide soft-square head (full cheeks, small round chin), big eyes set low and wide (heavy upper
     lash with a flick, coloured iris with a dark top band, two highlights, no lower line), big flat blush ovals with red
     ticks, no nose, a tiny red mouth that opens huge, hair cut into a few broad bang points with one signature piece (a
     curl, buns or spikes) and accent tips, heavy dark-violet ink #1d062e, near-flat fills. Study:
