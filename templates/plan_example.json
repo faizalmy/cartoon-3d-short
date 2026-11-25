@@ -1,0 +1,164 @@
+{
+  "words": {
+    "3": "voice/final3/s3_words.json"
+  },
+  "shows": {
+    "c3a": [
+      "clock",
+      "phone"
+    ],
+    "c3b": [
+      "dave",
+      "bed",
+      "phone"
+    ],
+    "c3c": [
+      "thread",
+      "truthseeker"
+    ],
+    "c3d": [
+      "reply"
+    ],
+    "c3e": [
+      "dave"
+    ],
+    "c3f": [
+      "send",
+      "spinner",
+      "reply"
+    ],
+    "c3g": [
+      "bedroom",
+      "lamp",
+      "dave",
+      "bed"
+    ],
+    "c3h": [
+      "fridge"
+    ],
+    "c3i": [
+      "phone",
+      "bars"
+    ],
+    "c3j": [
+      "spinner",
+      "phone"
+    ],
+    "c3k": [
+      "thread",
+      "truthseeker",
+      "reply",
+      "spinner"
+    ],
+    "c3l": [
+      "rack",
+      "virginia"
+    ],
+    "c3m": [
+      "typo",
+      "reply"
+    ]
+  },
+  "named": {
+    "3:midnight": "clock",
+    "3:dave": "dave",
+    "3:bed": "bed",
+    "3:argument": "skip: an idea; the thread shows it",
+    "3:comment": "thread",
+    "3:stranger": "truthseeker",
+    "3:truthseeker99": "truthseeker",
+    "3:types": "reply",
+    "3:reply": "reply",
+    "3:hits": "send",
+    "3:send": "send",
+    "3:circle": "spinner",
+    "3:spin": "spinner",
+    "3:lamp": "lamp",
+    "3:fridge": "fridge",
+    "3:phone": "phone",
+    "3:bars": "bars",
+    "3:circle#2": "spinner",
+    "3:spinning": "spinner",
+    "3:truthseeker99#2": "truthseeker",
+    "3:word": "skip: idiom",
+    "3:reply#2": "reply",
+    "3:building": "rack",
+    "3:virginia": "virginia",
+    "3:typo": "typo"
+  },
+  "faces": [
+    "dave",
+    "truthseeker"
+  ],
+  "alive": {
+    "c3a": [
+      "clock second hand"
+    ],
+    "c3b": [
+      "curtain in a draught"
+    ],
+    "c3c": [
+      "thread scrolling"
+    ],
+    "c3d": [
+      "cursor blinking"
+    ],
+    "c3e": [
+      "curtain in a draught",
+      "lamp moths"
+    ],
+    "c3f": [
+      "spinner turning"
+    ],
+    "c3g": [
+      "curtain in a draught",
+      "lamp moths"
+    ],
+    "c3h": [
+      "fridge light flicker",
+      "cold mist"
+    ],
+    "c3i": [
+      "signal bars dropping"
+    ],
+    "c3j": [
+      "spinner turning"
+    ],
+    "c3k": [
+      "thread scrolling"
+    ],
+    "c3l": [
+      "rack LEDs blinking",
+      "fan blur"
+    ],
+    "c3m": [
+      "skip: a still text insert"
+    ]
+  },
+  "sound": {
+    "actions": [
+      "3:hits",
+      "3:send"
+    ],
+    "fx": {
+      "3:hits": "fxBurst",
+      "3:send": "fxWhoosh"
+    },
+    "places": {
+      "amb_bedroom": [
+        "c3a",
+        "c3b",
+        "c3e",
+        "c3g"
+      ],
+      "amb_kitchen": [
+        "c3h"
+      ],
+      "amb_server_hall": [
+        "c3l"
+      ]
+    },
+    "cues": "out/audio/cues.json",
+    "music": "assets/music/plan.json"
+  }
+}

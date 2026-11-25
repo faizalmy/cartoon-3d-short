@@ -1,0 +1,424 @@
+// toon3d.ts: a generic 3D character that reads as 2D (2026-11-25). Any design: give buildCharacter() a Design
+// (proportions, colours, head shape, a face drawing, hair / hats / props as parts) and it builds a rigged model that
+// takes every pose in poses3d.ts. Look: flat fill + ONE hard shadow step (no highlight), an ink outline from an inverted
+// hull at a constant on-screen width, limbs as soft bent tubes rebuilt per pose (rubber hose), the face drawn on a
+// canvas and wrapped on the head from the front. Faces +z, soles at y = 0, metres. Pure function of the pose: any frame
+// renders the same in any render chunk.
+//
+// Poses are proportion-free: limb angles are the same on any body, IK targets are landmark-relative
+// (["head", x, y, z] in head radii, ["chest" | "hip", ...] in torso half-widths) and every pose is grounded (its lowest
+// point touches y = 0; Pose3.y lifts it, for jumps). So one pose library drives a chibi, a bean or a tall adult.
+import * as THREE from "three";
+
+const D2R = Math.PI / 180;
+export type V3 = [number, number, number];
+export type Hand = "open" | "fist" | "point" | "thumb" | "hold" | "flat" | "peace";
+export type Landmark = "head" | "chest" | "hip" | "root";
+/** an IK target: root-space metres, or a landmark + offset in that landmark's unit (head radius / torso half-width / hip height) */
+export type Target = V3 | [Landmark, number, number, number];
+/** a limb by joint angles (deg) or by an IK target.
+ *  raise: 0 hanging down .. 90 horizontal .. 180 straight up, toward az: 0 = out to the side, 90 = forward,
+ *  -90 = backward, 180 = across the body. bend: elbow / knee fold 0..160. roll: which way it folds, 0 = toward the
+ *  limb's front (arms curl up in front), 90 = inward, 180 = backward (knees). to = reach this target (angles solved),
+ *  pole = where the elbow / knee points, stretch = rubber-hose length scale (IK stretches up to 1.5x when out of reach). */
+export type Limb3 = { raise?: number; az?: number; bend?: number; roll?: number; to?: Target; pole?: V3; stretch?: number };
+export type Pose3 = {
+  /** root: x / z offset (m), y = lift above the ground (m; absolute offset when ground is false), yaw (deg),
+   *  pitch (deg, - = falls on its back, pivot at the hips), roll (deg, sideways), squash (+) / stretch (-) */
+  x?: number; y?: number; z?: number; yaw?: number; pitch?: number; roll?: number; sq?: number; ground?: boolean;
+  /** spine (deg): lean forward (+), side bend (+ = toward its right / screen left from the front), twist */
+  lean?: number; side?: number; twist?: number;
+  /** head (deg): nod down (+), tilt (+ = clockwise from the front), turn */
+  nod?: number; tilt?: number; turn?: number;
+  armL?: Limb3; armR?: Limb3; legL?: Limb3; legR?: Limb3;
+  handL?: Hand; handR?: Hand;
+  /** foot pitch (deg, + = toes up) */
+  footL?: number; footR?: number;
+  /** face (passed to the design's face drawing): expression name, lids 0..1, eyes left/right and up/down -1..1 */
+  expr?: string; lid?: number; look?: number; lookY?: number;
+  /** a held prop by name (default kit below, or the design's own props) */
+  prop?: string;
+};
+
+/** proportions in metres. Arms hang from (±shW, shY), legs from (±hipW, hipY); the torso spans hipY..shY + torsoTop */
+export type Body = {
+  headR: number; headY: number; neckY: number; neckR: number;
+  shY: number; shW: number; hipY: number; hipW: number;
+  torsoW: number; torsoD: number; torsoTop: number;
+  upArm: number; foreArm: number; thigh: number; shin: number; ankleUp: number;
+  armR: number; legR: number; handR: number; footL: number;
+  /** torso radius multiplier along its height (0 = hips, 1 = top); default: a soft barrel rounding into the shoulders */
+  torsoShape?: (t: number) => number;
+};
+export type Kit = {
+  D: Design; B: Body; R: number;
+  toon: (hex: string, k?: number) => THREE.Material;
+  inked: (geo: THREE.BufferGeometry, mat: THREE.Material, pos?: V3, scl?: V3, ink?: boolean) => THREE.Group;
+  deform: (geo: THREE.BufferGeometry, f: (p: THREE.Vector3) => void) => THREE.BufferGeometry;
+  SPH: THREE.SphereGeometry;
+};
+export type Socket = "head" | "neck" | "chest" | "pelvis" | "handL" | "handR" | "root";
+export type Part = { socket: Socket; build: (k: Kit) => THREE.Object3D };
+export type Design = {
+  name: string;
+  body: Body;
+  colors: { skin: string; top: string; sleeve?: string; pants: string; shoes: string; line?: string; hand?: string };
+  /** shadow step colour from a fill (default: darker and a little violet, like the 2D cards) */
+  shadeOf?: (hex: string, k: number) => string;
+  /** head: deform the sphere (head-local, radius R) into the design's skull; ears on / off */
+  head?: { deform?: (p: THREE.Vector3, R: number) => void; ears?: boolean };
+  /** the face, drawn on a canvas: origin = head centre, 1 unit = head radius, +y DOWN; bounds = [x0, x1, y0, y1] in
+   *  head radii (y up) of the patch it covers. key = cache key of a pose's face (redraws only when it changes) */
+  face?: { draw: (g: CanvasRenderingContext2D, p: Pose3) => void; bounds?: [number, number, number, number]; px?: number; key?: (p: Pose3) => string };
+  /** clothes drawn on the torso front: origin = shoulder centre, 1 unit = 1 m, +y DOWN */
+  torsoFront?: (g: CanvasRenderingContext2D, B: Body) => void;
+  /** shorts: the shins are skin */
+  shorts?: boolean;
+  parts?: Part[];
+  hands?: Partial<Record<Hand, (k: Kit, s: number) => THREE.Object3D>>;
+  shoe?: (k: Kit, s: number) => THREE.Object3D;
+  props?: Record<string, PropDef>;
+  /** ink width (screen fraction of distance); default 0.0026 */
+  ink?: number;
+};
+/** a held prop: built once; placed at the screen-right hand, or between both hands when two = true */
+export type PropDef = { build: (k: Kit) => THREE.Object3D; two?: boolean; dz?: number };
+
+// ---------------- materials ----------------
+/** toward the key light, world space. A film sets this from its sun every frame */
+export const SUN = new THREE.Vector3(-0.55, 0.65, 0.55).normalize();
+const sunU = { value: SUN };
+const toonVS = /* glsl */ `
+varying vec3 vN; varying vec2 vUv;
+void main() { vN = normalize(mat3(modelMatrix) * normal); vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`;
+const toonFS = /* glsl */ `
+uniform vec3 uBase; uniform vec3 uShade; uniform vec3 uSun; uniform sampler2D uMap; uniform float uUseMap;
+varying vec3 vN; varying vec2 vUv;
+void main() {
+  float l = dot(normalize(vN), uSun);
+  vec3 col = l > 0.05 ? uBase : uShade;                       // one hard step, no highlight
+  float a = 1.0;
+  if (uUseMap > 0.5) { vec4 t = texture2D(uMap, vUv); a = t.a; col = (l > 0.05 || uUseMap > 1.5) ? t.rgb : t.rgb * (uShade / max(uBase, vec3(0.02))); }
+  if (a < 0.02) discard;
+  gl_FragColor = vec4(col, a);
+  #include <colorspace_fragment>
+}`;
+const hex2 = (c: string) => { const n = parseInt(c.slice(1), 16); return [(n >> 16) & 255, (n >> 8) & 255, n & 255]; };
+const toHex = (r: number, g: number, b: number) => "#" + [r, g, b].map((v) => Math.max(0, Math.min(255, Math.round(v))).toString(16).padStart(2, "0")).join("");
+/** default shadow step: darker and a little cooler (violet), never grey */
+export const shadeDefault = (c: string, k = 0.78) => { const [r, g, b] = hex2(c); return toHex(r * k, g * k * 0.97, b * k * 1.06 + 6); };
+export const lighten = (c: string, k = 0.35) => { const [r, g, b] = hex2(c); return toHex(r + (255 - r) * k, g + (255 - g) * k, b + (255 - b) * k); };
+const mats = new Map<string, THREE.Material>();
+const toonMat = (hex: string, shade: string) => {
+  const key = hex + shade; let m = mats.get(key);
+  if (!m) {
+    m = new THREE.ShaderMaterial({ vertexShader: toonVS, fragmentShader: toonFS,
+      uniforms: { uBase: { value: new THREE.Color(hex) }, uShade: { value: new THREE.Color(shade) }, uSun: sunU, uMap: { value: null }, uUseMap: { value: 0 } } });
+    mats.set(key, m);
+  }
+  return m;
+};
+/** a drawn decal over a toon surface of colour `under`; shaded = false keeps the drawing's own colours (faces) */
+const decalMat = (tex: THREE.Texture, under: string, shade: string, shaded: boolean) => new THREE.ShaderMaterial({ vertexShader: toonVS, fragmentShader: toonFS, transparent: true,
+  polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2,
+  uniforms: { uBase: { value: new THREE.Color(under) }, uShade: { value: new THREE.Color(shade) }, uSun: sunU, uMap: { value: tex }, uUseMap: { value: shaded ? 1 : 2 } } });
+/** ink outline: back faces pushed out along the normal by a constant on-screen width */
+const hullMats = new Map<string, THREE.ShaderMaterial>();
+const hullMat = (col: string, w: number) => {
+  const key = col + w; let m = hullMats.get(key);
+  if (!m) {
+    m = new THREE.ShaderMaterial({ side: THREE.BackSide, uniforms: { uW: { value: w }, uCol: { value: new THREE.Color(col) } },
+      vertexShader: /* glsl */ `uniform float uW;
+        void main() { vec4 mv = modelViewMatrix * vec4(position, 1.0); vec3 n = normalize(normalMatrix * normal);
+          mv.xyz += n * uW * max(-mv.z, 0.5); gl_Position = projectionMatrix * mv; }`,
+      fragmentShader: /* glsl */ `uniform vec3 uCol; void main() { gl_FragColor = vec4(uCol, 1.0);
+      #include <colorspace_fragment>
+      }` });
+    hullMats.set(key, m);
+  }
+  return m;
+};
+
+// ---------------- geometry helpers ----------------
+export const SPH = new THREE.SphereGeometry(1, 36, 24);
+export const deform = (geo: THREE.BufferGeometry, f: (p: THREE.Vector3) => void) => {
+  const p = geo.attributes.position, t = new THREE.Vector3();
+  for (let i = 0; i < p.count; i++) { t.fromBufferAttribute(p, i); f(t); p.setXYZ(i, t.x, t.y, t.z); }
+  geo.computeVertexNormals(); return geo;
+};
+const setGeo = (g: THREE.Group, geo: THREE.BufferGeometry) => { g.children.forEach((c) => { const m = c as THREE.Mesh; if (m.geometry !== geo) { if (m.geometry && m.geometry !== SPH) m.geometry.dispose(); m.geometry = geo; } }); };
+const v3 = (a: V3) => new THREE.Vector3(...a);
+/** keep only the triangles facing +z (a decal patch), planar UVs from the front over [x0, x1] x [y0, y1] */
+const frontPatch = (src: THREE.BufferGeometry, x0: number, x1: number, y0: number, y1: number, minNz = 0.08, grow = 1.004) => {
+  const g = src.index ? src.toNonIndexed() : src.clone(), p = g.attributes.position, n = g.attributes.normal;
+  const pos: number[] = [], nor: number[] = [], uv: number[] = [];
+  for (let i = 0; i < p.count; i += 3) {
+    let ok = true; for (let k = 0; k < 3; k++) if (n.getZ(i + k) < minNz) ok = false;
+    if (!ok) continue;
+    for (let k = 0; k < 3; k++) { const x = p.getX(i + k), y = p.getY(i + k), z = p.getZ(i + k);
+      pos.push(x * grow, y * grow, z * grow); nor.push(n.getX(i + k), n.getY(i + k), n.getZ(i + k)); uv.push((x - x0) / (x1 - x0), (y - y0) / (y1 - y0)); }
+  }
+  const o = new THREE.BufferGeometry();
+  o.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3)); o.setAttribute("normal", new THREE.Float32BufferAttribute(nor, 3)); o.setAttribute("uv", new THREE.Float32BufferAttribute(uv, 2));
+  return o;
+};
+
+// ---------------- limb math ----------------
+/** direction + front frame of an upper bone for (raise, az) on side s (-1 = screen-left in the front view, +1 right) */
+const boneFrame = (raise: number, az: number, s: number) => {
+  const hz = new THREE.Vector3(s * Math.cos(az * D2R), 0, Math.sin(az * D2R));
+  const axis = new THREE.Vector3(0, -1, 0).cross(hz).normalize();
+  const q = new THREE.Quaternion().setFromAxisAngle(axis, raise * D2R);
+  return { d: new THREE.Vector3(0, -1, 0).applyQuaternion(q), f: new THREE.Vector3(0, 0, 1).applyQuaternion(q), n: new THREE.Vector3(-s, 0, 0).applyQuaternion(q) };
+};
+const limbDirs = (L: Limb3, s: number) => {
+  const { d, f, n } = boneFrame(L.raise ?? 0, L.az ?? 0, s), r = (L.roll ?? 0) * D2R, b = (L.bend ?? 0) * D2R;
+  const bd = f.clone().multiplyScalar(Math.cos(r)).addScaledVector(n, Math.sin(r));
+  return { d, d2: d.clone().multiplyScalar(Math.cos(b)).addScaledVector(bd, Math.sin(b)).normalize() };
+};
+/** bone directions -> limb angles (inverse of limbDirs), so IK limbs blend with angle ones */
+const anglesOf = (d: THREE.Vector3, d2: THREE.Vector3, s: number, keepAz = 0): Limb3 => {
+  const raise = Math.acos(THREE.MathUtils.clamp(-d.y, -1, 1)) / D2R;
+  const az = Math.hypot(d.x, d.z) > 1e-3 ? Math.atan2(d.z, s * d.x) / D2R : keepAz;
+  const { f, n } = boneFrame(raise, az, s), bperp = d2.clone().addScaledVector(d, -d2.dot(d));
+  return { raise, az, bend: Math.acos(THREE.MathUtils.clamp(d.dot(d2), -1, 1)) / D2R, roll: bperp.lengthSq() > 1e-8 ? Math.atan2(bperp.dot(n), bperp.dot(f)) / D2R : 0 };
+};
+/** 2-bone IK in one space: root -> target with a pole; stretches up to 1.5x when out of reach */
+const ik = (root: THREE.Vector3, tgt: THREE.Vector3, l1: number, l2: number, pole: THREE.Vector3) => {
+  const dv = tgt.clone().sub(root), D = Math.max(1e-4, dv.length()), st = Math.min(1.5, Math.max(1, D / ((l1 + l2) * 0.999)));
+  const L1 = l1 * st, L2 = l2 * st, dd = Math.min(D, (L1 + L2) * 0.999), u = dv.normalize();
+  const A = Math.acos(THREE.MathUtils.clamp((L1 * L1 + dd * dd - L2 * L2) / (2 * L1 * dd), -1, 1));
+  let w = pole.clone().addScaledVector(u, -pole.dot(u)); if (w.lengthSq() < 1e-8) w = new THREE.Vector3(0, 0, 1).addScaledVector(u, -u.z); w.normalize();
+  const E = root.clone().addScaledVector(u, L1 * Math.cos(A)).addScaledVector(w, L1 * Math.sin(A));
+  return { d: E.clone().sub(root).normalize(), d2: root.clone().addScaledVector(u, dd).sub(E).normalize(), st };
+};
+export const REST_ARM: Limb3 = { raise: 10, az: 0, bend: 12, roll: 20 };
+export const REST_LEG: Limb3 = { raise: 2, az: 0, bend: 2, roll: 180 };
+
+export type Character = {
+  design: Design;
+  root: THREE.Group;
+  /** apply a pose (any frame, any order) */
+  pose: (p: Pose3) => void;
+  /** IK limbs -> plain angles for this body (mix3 / act3 use it so IK and angle poses blend) */
+  fk: (p: Pose3) => Pose3;
+  /** world-space joints after pose(), for checks, props and camera aims */
+  joints: () => Record<"handL" | "handR" | "footL" | "footR" | "head" | "chest", THREE.Vector3>;
+  /** sockets to hang extra things on (a prop the scene owns, an fx card) */
+  sockets: Record<Socket, THREE.Object3D>;
+};
+
+// ---------------- default kit: hands, shoe, props ----------------
+const defaultHands: Record<Hand, (k: Kit, s: number) => THREE.Object3D> = {
+  open: (k, s) => { const h = k.B.handR, sk = k.toon(k.D.colors.hand ?? k.D.colors.skin, 0.88), g = new THREE.Group();
+    g.add(k.inked(SPH, sk, [0, -0.3 * h, 0], [h, 1.17 * h, 0.75 * h])); g.add(k.inked(SPH, sk, [-s * 0.75 * h, -0.05 * h, 0.45 * h], [0.35 * h, 0.6 * h, 0.35 * h])); return g; },
+  fist: (k) => k.inked(SPH, k.toon(k.D.colors.hand ?? k.D.colors.skin, 0.88), [0, -0.25 * k.B.handR, 0], [k.B.handR, k.B.handR, 0.95 * k.B.handR]),
+  hold: (k) => k.inked(SPH, k.toon(k.D.colors.hand ?? k.D.colors.skin, 0.88), [0, -0.25 * k.B.handR, 0], [k.B.handR, 1.05 * k.B.handR, k.B.handR]),
+  flat: (k) => k.inked(SPH, k.toon(k.D.colors.hand ?? k.D.colors.skin, 0.88), [0, -0.55 * k.B.handR, 0], [0.85 * k.B.handR, 1.4 * k.B.handR, 0.5 * k.B.handR]),
+  point: (k) => { const h = k.B.handR, sk = k.toon(k.D.colors.hand ?? k.D.colors.skin, 0.88), g = new THREE.Group();
+    g.add(k.inked(SPH, sk, [0, -0.25 * h, 0], [0.95 * h, 0.95 * h, 0.9 * h])); g.add(k.inked(new THREE.CapsuleGeometry(0.28 * h, 1.25 * h, 4, 10), sk, [0, -1.5 * h, 0])); return g; },
+  thumb: (k, s) => { const h = k.B.handR, sk = k.toon(k.D.colors.hand ?? k.D.colors.skin, 0.88), g = new THREE.Group();
+    g.add(k.inked(SPH, sk, [0, -0.25 * h, 0], [0.95 * h, 0.95 * h, 0.9 * h])); g.add(k.inked(new THREE.CapsuleGeometry(0.28 * h, 0.9 * h, 4, 10), sk, [-s * 0.88 * h, 0, 0])); return g; },
+  peace: (k) => { const h = k.B.handR, sk = k.toon(k.D.colors.hand ?? k.D.colors.skin, 0.88), g = new THREE.Group();
+    g.add(k.inked(SPH, sk, [0, -0.25 * h, 0], [0.95 * h, 0.95 * h, 0.9 * h]));
+    for (const d of [-1, 1]) { const f = k.inked(new THREE.CapsuleGeometry(0.25 * h, 1.25 * h, 4, 10), sk, [d * 0.3 * h, -1.5 * h, 0]); f.rotation.z = d * 0.25; g.add(f); } return g; },
+};
+const defaultShoe = (k: Kit) => {
+  const geo = deform(new THREE.SphereGeometry(1, 24, 16), (p) => { if (p.y < -0.2) p.y = -0.2 - (p.y + 0.2) * 0.2; });
+  const L = k.B.footL; return k.inked(geo, k.toon(k.D.colors.shoes, 0.7), [0, -0.16 * L, 0.32 * L], [0.56 * L, 0.45 * L, L]);
+};
+const box = (k: Kit, w: number, h: number, d: number, col: string, pos?: V3) => k.inked(new THREE.BoxGeometry(w, h, d), k.toon(col, 0.8), pos);
+export const PROPS: Record<string, PropDef> = {
+  notepad: { two: true, build: (k) => { const g = new THREE.Group(); g.add(box(k, 0.15, 0.2, 0.012, "#fbf6e8")); g.add(box(k, 0.15, 0.03, 0.016, "#5a7ab0", [0, 0.09, 0])); return g; } },
+  phone: { build: (k) => { const g = box(k, 0.07, 0.13, 0.012, "#2a2a36"); g.rotation.x = -0.4; return g; } },
+  cup: { build: (k) => k.inked(new THREE.CylinderGeometry(0.04, 0.034, 0.1, 18), k.toon("#f4efe6", 0.8)) },
+  box: { two: true, dz: 0.05, build: (k) => { const g = new THREE.Group(); g.add(box(k, 0.42, 0.32, 0.3, "#c89a5a")); g.add(box(k, 0.425, 0.03, 0.305, shadeDefault("#c89a5a", 0.8), [0, 0.1, 0])); return g; } },
+  stamp: { build: (k) => { const g = new THREE.Group(); g.add(k.inked(new THREE.CylinderGeometry(0.018, 0.022, 0.1, 12), k.toon("#6a3a2a", 0.8), [0, 0.05, 0])); g.add(box(k, 0.1, 0.035, 0.07, "#3a3a44", [0, -0.01, 0])); return g; } },
+  sign: { two: true, build: (k) => { const g = new THREE.Group(); g.add(k.inked(new THREE.CylinderGeometry(0.014, 0.014, 0.9, 10), k.toon("#8a6a4a", 0.8), [0, 0.2, 0])); g.add(box(k, 0.5, 0.32, 0.02, "#f6f1e4", [0, 0.6, 0])); return g; } },
+};
+
+// ---------------- the builder ----------------
+export const buildCharacter = (D: Design): Character => {
+  const B = D.body, R = B.headR, line = D.colors.line ?? "#2a2230", shadeOf = D.shadeOf ?? shadeDefault, inkW = D.ink ?? 0.0026;
+  const toon = (hex: string, k = 0.78) => toonMat(hex, shadeOf(hex, k));
+  const inked = (geo: THREE.BufferGeometry, mat: THREE.Material, pos?: V3, scl?: V3, ink = true) => {
+    const g = new THREE.Group(), m = new THREE.Mesh(geo, mat); m.userData.solid = true;
+    g.add(m); if (ink) g.add(new THREE.Mesh(geo, hullMat(line, inkW)));
+    if (pos) g.position.set(...pos); if (scl) g.scale.set(...scl);
+    return g;
+  };
+  const K: Kit = { D, B, R, toon, inked, deform, SPH };
+  const root = new THREE.Group(), body = new THREE.Group(); root.add(body);   // body: pitch / roll / squash about the hips
+  const pelvis = new THREE.Group(); body.add(pelvis);                         // origin = hip height
+  const chest = new THREE.Group(); pelvis.add(chest);                         // spine pivot at the hips
+  const skin = toon(D.colors.skin, 0.88), top = toon(D.colors.top), sleeve = toon(D.colors.sleeve ?? D.colors.top), pantsM = toon(D.colors.pants);
+
+  // ---- torso: a lathe from the hips to the shoulders, squashed front to back ----
+  const shape = B.torsoShape ?? ((t: number) => (0.93 + 0.07 * Math.sin(t * Math.PI)) * (t < 0.85 ? 1 : Math.cos(((t - 0.85) / 0.15) * Math.PI * 0.42)));
+  const tBot = -0.03, tTop = B.shY + B.torsoTop - B.hipY, prof: THREE.Vector2[] = [new THREE.Vector2(0.001, tBot - 0.004)];
+  for (let i = 0; i <= 16; i++) { const t = i / 16; prof.push(new THREE.Vector2(Math.max(B.torsoW * shape(t), 0.008), tBot + t * (tTop - tBot))); }
+  prof.push(new THREE.Vector2(0.001, tTop + 0.008));
+  const torsoGeo = new THREE.LatheGeometry(prof, 40); torsoGeo.scale(1, 1, B.torsoD / B.torsoW); torsoGeo.computeVertexNormals();
+  chest.add(inked(torsoGeo, top));
+  if (D.torsoFront) {
+    const c = document.createElement("canvas"); c.width = 256; c.height = Math.round(256 * (tTop - tBot) / (2 * B.torsoW));
+    const g = c.getContext("2d")!, k = c.width / (2 * B.torsoW);
+    g.setTransform(k, 0, 0, k, c.width / 2, (tTop - (B.shY - B.hipY)) * k); D.torsoFront(g, B);
+    const tex = new THREE.CanvasTexture(c); tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = 4;
+    chest.add(new THREE.Mesh(frontPatch(torsoGeo, -B.torsoW, B.torsoW, tBot, tTop, 0.05), decalMat(tex, D.colors.top, shadeOf(D.colors.top, 0.78), true)));
+  }
+  // ---- neck + head (pivot at the neck) ----
+  const neck = new THREE.Group(); neck.position.y = B.neckY - B.hipY; chest.add(neck);
+  const neckLen = Math.max(0.02, B.headY - R * 0.9 - B.neckY + 0.04);
+  if (B.neckR > 0) neck.add(inked(new THREE.CylinderGeometry(B.neckR, B.neckR, neckLen + 0.04, 16), skin, [0, neckLen / 2 - 0.01, 0]));
+  const head = new THREE.Group(); head.position.y = B.headY - B.neckY; neck.add(head);
+  const headGeo = deform(new THREE.SphereGeometry(R, 48, 36), (p) => D.head?.deform?.(p, R));
+  head.add(inked(headGeo, skin));
+  if (D.head?.ears !== false) for (const s of [-1, 1]) head.add(inked(SPH, skin, [s * R * 0.97, -0.08 * R, -0.05 * R], [0.11 * R, 0.17 * R, 0.08 * R]));
+  // face texture
+  let drawFace = (_p: Pose3) => {};
+  if (D.face) {
+    const [x0, x1, y0, y1] = D.face.bounds ?? [-1.06, 1.06, -1.3, 0.85], cv = document.createElement("canvas"), px = D.face.px ?? 768;
+    cv.width = px; cv.height = Math.round(px * (y1 - y0) / (x1 - x0));
+    const tex = new THREE.CanvasTexture(cv); tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = 4;
+    head.add(new THREE.Mesh(frontPatch(headGeo, x0 * R, x1 * R, y0 * R, y1 * R, 0.12, 1.003), decalMat(tex, D.colors.skin, shadeOf(D.colors.skin, 0.88), false)));
+    const keyOf = D.face.key ?? ((p: Pose3) => [p.expr, p.lid, p.look, p.lookY].map((x) => (typeof x === "number" ? Math.round(x * 20) / 20 : x)).join("|"));
+    let last: string | null = null;
+    drawFace = (p) => {
+      const key = keyOf(p); if (key === last) return; last = key;
+      const g = cv.getContext("2d")!, k = cv.width / (x1 - x0);
+      g.setTransform(1, 0, 0, 1, 0, 0); g.clearRect(0, 0, cv.width, cv.height);
+      g.setTransform(k, 0, 0, k, -x0 * k, y1 * k); D.face!.draw(g, p); tex.needsUpdate = true;
+    };
+  }
+  // ---- limbs, hands, feet ----
+  const tube = (m: THREE.Material) => inked(new THREE.BufferGeometry(), m);
+  const arms = [tube(sleeve), tube(sleeve)], legs = [tube(pantsM), tube(pantsM)], shins = D.shorts ? [tube(skin), tube(skin)] : [];
+  arms.forEach((a) => chest.add(a)); legs.forEach((l) => pelvis.add(l)); shins.forEach((l) => pelvis.add(l));
+  const hands = [new THREE.Group(), new THREE.Group()], feet = [new THREE.Group(), new THREE.Group()];
+  hands.forEach((h) => chest.add(h)); feet.forEach((f, i) => { pelvis.add(f); f.add((D.shoe ?? defaultShoe)(K, i ? 1 : -1)); });
+  const handKit = { ...defaultHands, ...(D.hands ?? {}) }, handShape = ["", ""];
+  // ---- parts (hair, hats, accessories) on sockets ----
+  const sockets: Record<Socket, THREE.Object3D> = { root, head, neck, chest, pelvis, handL: hands[0], handR: hands[1] };
+  for (const pt of D.parts ?? []) sockets[pt.socket].add(pt.build(K));
+  // ---- props ----
+  const propGrp = new THREE.Group(); chest.add(propGrp);
+  const propKit = { ...PROPS, ...(D.props ?? {}) }; let propKey = "";
+
+  const shoulder = (s: number) => new THREE.Vector3(s * B.shW, B.shY - B.hipY, 0);
+  const hipJ = (s: number) => new THREE.Vector3(s * B.hipW, 0, 0);
+  const KEYS = [["armL", "legL"], ["armR", "legR"]] as const;
+  const placeSpine = (p: Pose3) => {
+    root.position.set(p.x ?? 0, p.ground === false ? p.y ?? 0 : 0, p.z ?? 0); root.rotation.set(0, (p.yaw ?? 0) * D2R, 0);
+    const sq = p.sq ?? 0;
+    body.position.set(0, B.hipY, 0); body.rotation.set((p.pitch ?? 0) * D2R, 0, -(p.roll ?? 0) * D2R); body.scale.set(1 + sq * 0.5, 1 - sq, 1 + sq * 0.5);
+    chest.rotation.set((p.lean ?? 0) * D2R, (p.twist ?? 0) * D2R, -(p.side ?? 0) * D2R, "YXZ");
+    neck.rotation.set((p.nod ?? 0) * D2R * 0.25, (p.turn ?? 0) * D2R * 0.3, -(p.tilt ?? 0) * D2R * 0.4, "YXZ");
+    head.rotation.set((p.nod ?? 0) * D2R * 0.4, (p.turn ?? 0) * D2R * 0.7, -(p.tilt ?? 0) * D2R * 0.6, "YXZ");
+    root.updateMatrixWorld(true);
+  };
+  /** a target in world space */
+  const targetW = (t: Target) => {
+    if (typeof t[0] === "number") return root.localToWorld(v3(t as V3));
+    const [lm, x, y, z] = t as [Landmark, number, number, number];
+    if (lm === "head") return head.localToWorld(new THREE.Vector3(x * R, y * R, z * R));
+    if (lm === "chest") return chest.localToWorld(new THREE.Vector3(x * B.torsoW, B.shY - B.hipY + y * B.torsoW, z * B.torsoW));
+    if (lm === "hip") return pelvis.localToWorld(new THREE.Vector3(x * B.torsoW, y * B.torsoW, z * B.torsoW));
+    return root.localToWorld(new THREE.Vector3(x * B.hipY, y * B.hipY, z * B.hipY));
+  };
+  const chains = (p: Pose3) => {
+    placeSpine(p);
+    return [-1, 1].map((s, i) => {
+      const out = {} as Record<"arm" | "leg", { d: THREE.Vector3; d2: THREE.Vector3; st: number }>;
+      for (const part of ["arm", "leg"] as const) {
+        const key = KEYS[i][part === "arm" ? 0 : 1], L: Limb3 = { ...(part === "arm" ? REST_ARM : REST_LEG), ...(p[key] ?? {}) };
+        const space = part === "arm" ? chest : pelvis, j = part === "arm" ? shoulder(s) : hipJ(s);
+        const l1 = part === "arm" ? B.upArm : B.thigh, l2 = part === "arm" ? B.foreArm : B.shin;
+        if (L.to) {
+          const t = space.worldToLocal(targetW(L.to));
+          const pole = L.pole ? v3(L.pole).multiply(new THREE.Vector3(1, 1, 1)) : part === "arm" ? new THREE.Vector3(s * 0.6, -0.7, -0.4) : new THREE.Vector3(0, 0, 1);
+          out[part] = ik(j, t, l1, l2, pole);
+        } else out[part] = { ...limbDirs(L, s), st: L.stretch ?? 1 };
+      }
+      return out;
+    });
+  };
+  const tmp = new THREE.Vector3(), inv = new THREE.Matrix4();
+  /** lowest point of the solid body in root space (vertex scan, every 3rd vertex) */
+  const lowest = () => {
+    root.updateMatrixWorld(true); inv.copy(root.matrixWorld).invert(); let min = Infinity;
+    body.traverse((o) => {
+      const m = o as THREE.Mesh; if (!m.isMesh || !m.userData.solid || isProp(m)) return;
+      const pa = m.geometry.attributes.position; if (!pa) return;
+      const M = new THREE.Matrix4().multiplyMatrices(inv, m.matrixWorld);
+      for (let i = 0; i < pa.count; i += 3) { tmp.fromBufferAttribute(pa, i).applyMatrix4(M); if (tmp.y < min) min = tmp.y; }
+    });
+    return min;
+  };
+  const isProp = (o: THREE.Object3D) => { for (let q: THREE.Object3D | null = o; q; q = q.parent) if (q === propGrp) return true; return false; };
+
+  const pose = (p: Pose3) => {
+    const ch = chains(p);
+    [-1, 1].forEach((s, i) => {
+      const { arm, leg } = ch[i];
+      const S = shoulder(s), E = S.clone().addScaledVector(arm.d, B.upArm * arm.st), H = E.clone().addScaledVector(arm.d2, B.foreArm * arm.st);
+      setGeo(arms[i], new THREE.TubeGeometry(new THREE.CatmullRomCurve3([S.clone().addScaledVector(arm.d, -B.armR * 0.6), S, E, H], false, "centripetal"), 28, B.armR, 12, false));
+      const hs: Hand = (i ? p.handR : p.handL) ?? "open";
+      if (handShape[i] !== hs) { hands[i].clear(); hands[i].add(handKit[hs](K, s)); handShape[i] = hs; }
+      hands[i].position.copy(H); hands[i].quaternion.setFromUnitVectors(new THREE.Vector3(0, -1, 0), arm.d2);
+      const Hp = hipJ(s), Kn = Hp.clone().addScaledVector(leg.d, B.thigh * leg.st), A = Kn.clone().addScaledVector(leg.d2, B.shin * leg.st), H0 = Hp.clone().add(new THREE.Vector3(0, 0.04, 0));
+      if (D.shorts) {
+        setGeo(legs[i], new THREE.TubeGeometry(new THREE.CatmullRomCurve3([H0, Hp, Kn.clone().lerp(Hp, 0.15), Kn.clone().addScaledVector(leg.d2, 0.03)], false, "centripetal"), 16, B.legR * 1.12, 12, false));
+        setGeo(shins[i], new THREE.TubeGeometry(new THREE.CatmullRomCurve3([Kn.clone().lerp(Hp, 0.2), Kn, A], false, "centripetal"), 16, B.legR * 0.7, 12, false));
+      } else setGeo(legs[i], new THREE.TubeGeometry(new THREE.CatmullRomCurve3([H0, Hp, Kn, A], false, "centripetal"), 28, B.legR, 12, false));
+      const fa = ((i ? p.footR : p.footL) ?? 0) * D2R, shinPitch = Math.atan2(-leg.d2.z, -leg.d2.y);
+      feet[i].position.copy(A).add(new THREE.Vector3(0, -B.ankleUp * 0.35, 0)); feet[i].rotation.set(-shinPitch * 0.7 - fa, s * 0.12, 0, "YXZ");
+    });
+    // prop
+    if ((p.prop ?? "") !== propKey) { propKey = p.prop ?? ""; propGrp.clear(); const def = p.prop ? propKit[p.prop] : undefined; if (def) propGrp.add(def.build(K)); }
+    if (p.prop && propKit[p.prop]) {
+      const def = propKit[p.prop], HL = hands[0].position, HR = hands[1].position;
+      propGrp.position.copy(def.two ? HL.clone().add(HR).multiplyScalar(0.5) : HR); propGrp.position.z += def.dz ?? 0.025;
+    }
+    drawFace(p);
+    // ground: the lowest solid point touches y = 0, then the lift
+    if (p.ground !== false) { root.position.y = 0; root.position.y = (p.y ?? 0) - lowest(); }
+  };
+  const fk = (p: Pose3): Pose3 => {
+    if (![p.armL, p.armR, p.legL, p.legR].some((L) => L?.to)) return p;
+    const ch = chains(p), o: Pose3 = { ...p };
+    [-1, 1].forEach((s, i) => { for (const part of ["arm", "leg"] as const) { const key = KEYS[i][part === "arm" ? 0 : 1], L = p[key];
+      if (L?.to) o[key] = { ...anglesOf(ch[i][part].d, ch[i][part].d2, s, L.az ?? 0), stretch: ch[i][part].st }; } });
+    return o;
+  };
+  const joints = () => { root.updateMatrixWorld(true); const w = (o: THREE.Object3D) => o.getWorldPosition(new THREE.Vector3());
+    return { handL: w(hands[0]), handR: w(hands[1]), footL: w(feet[0]), footR: w(feet[1]), head: w(head), chest: w(neck) }; };
+  pose({});
+  return { design: D, root, pose, fk, joints, sockets };
+};
+
+// ---------------- mixing ----------------
+const lerp = (a: number, b: number, t: number) => a + (b - a) * t;
+const NUM = ["x", "y", "z", "yaw", "pitch", "roll", "sq", "lean", "side", "twist", "nod", "tilt", "turn", "footL", "footR", "lid", "look", "lookY"] as const;
+/** blend two poses (t may overshoot past 1 for a settle). Pass the character so IK limbs blend as angles */
+export const mix3 = (a0: Pose3, b0: Pose3, t: number, ch?: Character): Pose3 => {
+  const a = ch ? ch.fk(a0) : a0, b = ch ? ch.fk(b0) : b0, o: Pose3 = {};
+  for (const k of NUM) if (a[k] !== undefined || b[k] !== undefined) (o as any)[k] = lerp(a[k] ?? 0, b[k] ?? 0, t);
+  for (const k of ["armL", "armR", "legL", "legR"] as const) {
+    const R0 = k.startsWith("arm") ? REST_ARM : REST_LEG, A = { ...R0, ...(a[k] ?? {}) }, Bm = { ...R0, ...(b[k] ?? {}) };
+    if (A.to && Bm.to && A.to.length === Bm.to.length && A.to[0] === Bm.to[0]) { o[k] = { ...Bm, to: A.to.map((x, i) => (typeof x === "number" ? lerp(x, Bm.to![i] as number, t) : x)) as Target }; continue; }
+    if (A.to || Bm.to) { o[k] = t < 0.5 ? A : Bm; continue; } // shortcut: IK vs angles without a character snaps at 0.5; pass ch to blend
+    o[k] = { raise: lerp(A.raise!, Bm.raise!, t), az: lerp(A.az!, Bm.az!, t), bend: lerp(A.bend!, Bm.bend!, t), roll: lerp(A.roll!, Bm.roll!, t), stretch: lerp(A.stretch ?? 1, Bm.stretch ?? 1, t) };
+  }
+  for (const k of ["handL", "handR", "expr", "prop", "ground"] as const) (o as any)[k] = t < 0.5 ? a[k] : b[k];
+  return o;
+};
+/** stack poses: later ones override only the fields they set */
+export const layer3 = (...ps: (Pose3 | undefined)[]): Pose3 => Object.assign({}, ...ps.filter(Boolean));
+export const ease3 = {
+  inOut: (t: number) => (t < 0.5 ? 2 * t * t : 1 - (-2 * t + 2) ** 2 / 2),
+  out: (t: number) => 1 - (1 - t) ** 3,
+  in: (t: number) => t * t * t,
+  /** overshoot then settle: acting beats */
+  back: (t: number) => { const c = 1.9; return 1 + (c + 1) * (t - 1) ** 3 + c * (t - 1) ** 2; },
+};

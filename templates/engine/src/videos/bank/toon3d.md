@@ -1,0 +1,123 @@
+# toon3d: 3D characters that read as 2D, for any design
+
+The three files:
+- `toon3d.ts` is the engine.
+- `poses3d.ts` holds the poses.
+- `designs3d.ts` holds the designs.
+
+The test sheets are built by `scripts/toon3dsheet.ts`. Each page is the file name plus `?p=`:
+
+| Page | What it shows |
+|---|---|
+| `?p=turn` | 8-angle turntables |
+| `?p=poses` | every preset |
+| `?p=designs` | the same poses on four designs |
+| `?p=loop` | a 64-frame motion loop |
+
+Build and screenshot the sheets from the project root (headless Chrome needs SwiftShader for WebGL; `--disable-gpu` gives a blank canvas):
+
+```bash
+mkdir -p out/toon3d && echo '<html><body style="margin:0"><script src="sheet.js"></script></body></html>' > out/toon3d/index.html
+npx esbuild scripts/toon3dsheet.ts --bundle --format=iife --outfile=out/toon3d/sheet.js
+"/Applications/Google Chrome.app/Contents/MacOS/Google Chrome" --headless=new --use-angle=swiftshader --enable-unsafe-swiftshader --hide-scrollbars --allow-file-access-from-files --user-data-dir=/private/tmp/claude-501/chrome-3d --window-size=4320,2240 --virtual-time-budget=30000 --screenshot=out/toon3d/designs.png "file://$PWD/out/toon3d/index.html?p=designs"
+```
+
+Window sizes: `turn` is 3240x1680, `poses` is 3600x3360 and `loop` is 2880x4480. The loop is a sprite grid of 360x560 cells; slice it into frames and join them with ffmpeg at 16 fps.
+
+## Use
+
+```ts
+import { buildCharacter, mix3 } from "./toon3d";
+import { POSES3, cycles3, act3 } from "./poses3d";
+import { chibiDesign, beanDesign } from "./designs3d";
+
+const ch = buildCharacter(chibiDesign(OFFICIAL));   // or beanDesign({...}), or your own Design
+scene.add(ch.root);
+// every frame (pure function of the pose):
+ch.pose({ ...POSES3.point, expr: "smug", yaw: 30, x: 1.2 });
+ch.pose({ ...cycles3.walk(t / 0.75), yaw: 90, x: t * 1.2 });            // walk: move the root ~1.2 m per cycle
+ch.pose(act3([[0, "stand"], [0.3, "facepalm", "back"]], t, ch));        // keyed action with a settle
+ch.pose(mix3(POSES3.sit, POSES3.cheer, 0.5, ch));                       // blend any two
+```
+
+### Pose fields
+
+All angles are in degrees, and the character faces +z.
+
+- **Root:**
+  - `x`, `z` move it; `yaw` turns it.
+  - `pitch` falls it on its back (−) or front (+), with the pivot at the hips. `roll` tips it sideways.
+  - `sq` squashes (+) or stretches (−) the whole body.
+- **Spine:** `lean` (forward is +), `side`, `twist`.
+- **Head:** `nod`, `tilt`, `turn`.
+- **Limbs** (`armL`, `armR`, `legL`, `legR`) take angles:
+  - `raise`: 0 hangs down, 90 is horizontal, 180 is straight up.
+  - `az`: 0 is out to the side, 90 forward, −90 backward.
+  - `bend`: the elbow or knee fold.
+  - `roll`: which way it folds. 0 curls to the front (the arm default); 180 folds backward (the knee default).
+- **Limbs can instead take `to`**, an IK target. It is either root metres, or a landmark plus an offset:
+  - `["head", x, y, z]` in head radii;
+  - `["chest", ...]` in torso half-widths, from the shoulder centre;
+  - `["hip", ...]` in torso half-widths;
+  - `["root", ...]` in hip heights.
+
+  `pole` sets which way the elbow points. Out-of-reach targets stretch the limb up to 1.5×, like a rubber hose.
+- **Hands:** `handL` and `handR` take `open`, `fist`, `point`, `thumb`, `hold`, `flat` or `peace`. Feet: `footL` and `footR`.
+- **Face:** `expr`, `lid`, `look` and `lookY` are passed to the design's face drawing.
+- **Props:** `prop` takes `notepad`, `phone`, `cup`, `box`, `stamp` or `sign`, or any prop the design adds.
+- **Grounding:** every pose is grounded. The lowest solid point is put on y = 0, and `y` lifts the body above that (jumps, runs). `ground: false` makes `y` an absolute offset instead.
+
+## Add a design
+
+Copy `beanDesign` or `chibiDesign` and change these:
+
+1. **`body`, the proportions in metres.** Checks:
+   - `thigh + shin + ankleUp ≈ hipY`;
+   - `upArm + foreArm` reaches about the hip;
+   - `shY + torsoTop` sits just under the chin (`headY − headR`);
+   - `neckR: 0` removes the neck.
+
+   `torsoShape(t)` shapes the torso along its height (0 at the hips, 1 at the top).
+2. **`colors`:**
+   - `sleeve` colours the arms (ink-coloured for stick limbs);
+   - `hand` colours the hands (an ink dot);
+   - `line` is the outline colour.
+3. **`head.deform(p, R)`:** reshapes the head sphere into the skull, such as a bean or a pointed chin. Turn the ears off with `ears: false`.
+4. **`face.draw(g, pose)`:** a 2D canvas drawing in head radii, with the origin at the head centre and +y down. Any 2D face code works; scale it into that unit. The chibi wraps `drawChibiFace` this way. Change `face.bounds` if the face spans more or less of the head.
+5. **`torsoFront(g, body)`:** an optional drawing for the clothes front (lapels, tie, logo), in metres from the shoulder centre.
+6. **`parts`:** hair, hats and accessories, as `{ socket: "head" | "chest" | ..., build: (kit) => Object3D }`.
+   - Build from `kit.inked(geometry, kit.toon(colour))`, so they get the same flat shade and ink.
+   - Size them by `kit.R` (the head radius) so they fit any build.
+7. **Optional overrides:** `hands`, `shoe`, `props`, `shadeOf` (the shadow colour rule) and `ink` (the outline width).
+
+The engine and the poses never change for a new design.
+
+## Look rules (Faizal)
+
+- Flat fill, ONE hard shadow step, no highlight. The ink outline comes from an inverted hull at a constant width on screen.
+- Never glossy or clay-like: the 2026-11-13 clay test was rejected.
+- Faces are drawn, not modelled. Face features are never shaded.
+- `SUN` (toon3d.ts) is the light direction. A film sets it from its sun every frame.
+
+## In a film
+
+- **Mount:**
+  - The owner's set builds the character once: `buildCharacter(design)`.
+  - It adds `ch.root` to its group and calls `ch.pose(...)` in `update(f)` from the frame number only, so render chunks agree.
+  - The character uses its own materials and outline. Add `ch.root` to the `NOINK` layer when the ink pass is on (look A), or it gets a second outline.
+- **Light:** copy the world's sun direction into `SUN` every frame, so the shadow step falls on the side the set is lit from.
+- **Card-era tools that do not apply yet:**
+  - `viewFor()`: no views needed, the model turns.
+  - `crownOf()` and the number tags: use `ch.joints().head` plus the head radius instead.
+  - The `act()` overshoot in the life layer: use `act3` with the `back` ease.
+  - plan_lint 9 BODY and 10 SAFE: they read cards. Tag shots with a 3D character `skip: toon3d` until the checks learn models.
+  - Blinks: pass `lid` from `lidAt()`.
+
+## Status (2026-11-25)
+
+- **Built:** the engine, about 60 poses, the cycles, and three designs (chibi, tall, bean). Tested on the turn, poses, designs and loop sheets only.
+- **Not yet used in a rendered film:** the first one is the US immigrants film. Expect fixes there to come back here.
+- **Known gaps:**
+  - Lying face-down needs a camera clear of the head.
+  - There is no back-of-head face drawing.
+  - Hands are mittens with no fingers.

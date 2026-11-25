@@ -1,0 +1,76 @@
+// toon3d test sheet (cartoon-3d-short skill, 2026-11-25). ?p=turn (turntable + 2D card) | ?p=poses (every preset at 3/4) | ?p=loop (48-frame sprite grid)
+import * as THREE from "three";
+import { Chibi, drawChibi } from "../src/videos/bank/chibi";
+import { buildCharacter, Character, Pose3, mix3 } from "../src/videos/bank/toon3d";
+import { POSES3, PoseName3, cycles3, act3 } from "../src/videos/bank/poses3d";
+import { chibiDesign, beanDesign } from "../src/videos/bank/designs3d";
+
+const OFFICIAL: Chibi = { skin: "#f3d6bc", hair: "#1e1c26", hairStyle: "neat", iris: "#3a3440", shirt: "#f2f2ee", jacket: "#2a3450", tie: "#3a5a8a", pants: "#2a3450", shoes: "#1a1a1a", age: "adult", glasses: "square" };
+const WORKER: Chibi = { skin: "#9a6440", hair: "#1a1210", hairStyle: "messy", iris: "#4a2e1e", shirt: "#d85a3a", pants: "#3a3a48", shoes: "#5a3a2a", age: "young", hardhat: "#f2c240" };
+const NOTE: Chibi = { skin: "#f3d3b6", hair: "#cfcac4", hairStyle: "bald-side", iris: "#6a5a4a", shirt: "#e8e2d4", jacket: "#8a7a5a", pants: "#4a4a52", shoes: "#4a3020", age: "old", glasses: "round", build: "stout" };
+
+const CW = 360, CH = 560;
+const r = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true, alpha: false });
+r.setPixelRatio(1); r.setSize(CW, CH); r.outputColorSpace = THREE.SRGBColorSpace;
+const scene = new THREE.Scene(); scene.background = new THREE.Color("#c9dbe6");
+const cam = new THREE.PerspectiveCamera(26, CW / CH, 0.1, 50);
+const blob = new THREE.Mesh(new THREE.CircleGeometry(0.32, 32), new THREE.MeshBasicMaterial({ color: "#000000", transparent: true, opacity: 0.14 }));
+blob.rotation.x = -Math.PI / 2; blob.position.y = 0.002; blob.scale.set(1, 0.7, 1); scene.add(blob);
+const ground = new THREE.Mesh(new THREE.PlaneGeometry(20, 20), new THREE.MeshBasicMaterial({ color: "#b9c9a6" })); ground.rotation.x = -Math.PI / 2; scene.add(ground);
+const chars = new Map<string, Character>();
+const show = (key: string, make: () => Character) => { let k = chars.get(key); if (!k) { k = make(); chars.set(key, k); } scene.children.filter((o) => o.userData.ch).forEach((o) => scene.remove(o)); k.root.userData.ch = 1; scene.add(k.root); return k; };
+const ch = (c: Chibi) => show(JSON.stringify(c), () => buildCharacter(chibiDesign(c)));
+const BEAN = beanDesign({ head: "#f6f2ec", top: "#3f7a5a", hat: { color: "#6a3a2a", kind: "bowler" } });
+const DESIGNS: [string, () => Character][] = [["chibi", () => buildCharacter(chibiDesign(OFFICIAL))], ["tall", () => buildCharacter(chibiDesign(OFFICIAL, "tall"))], ["bean", () => buildCharacter(BEAN)], ["chibi kid", () => buildCharacter(chibiDesign({ ...WORKER, hardhat: undefined, cap: "#2f7a4a", shorts: true, skin: "#e8bc94", shirt: "#f2c84a" }))]];
+const shoot = (yawDeg: number, pitchDeg = 6, dist = 5.2, ty = 0.95) => {
+  const a = yawDeg * Math.PI / 180, e = pitchDeg * Math.PI / 180;
+  cam.position.set(Math.sin(a) * Math.cos(e) * dist, ty + Math.sin(e) * dist, Math.cos(a) * Math.cos(e) * dist); cam.lookAt(0, ty, 0); r.render(scene, cam);
+};
+const out = document.createElement("canvas"); document.body.appendChild(out); const g = out.getContext("2d")!;
+const label = (t: string, x: number, y: number, s = 20) => { g.fillStyle = "#1c2a33"; g.font = `600 ${s}px system-ui`; g.fillText(t, x, y); };
+const cell = (x: number, y: number, name?: string) => { g.drawImage(r.domElement, x, y); if (name) label(name, x + 10, y + 26); };
+const p = new URLSearchParams(location.search).get("p") ?? "turn";
+
+if (p === "turn") {
+  const yaws = [0, 45, 90, 135, 180, 225, 270, 315];
+  out.width = CW * 9; out.height = CH * 3; g.fillStyle = "#c9dbe6"; g.fillRect(0, 0, out.width, out.height);
+  const rows: [Chibi, Pose3][] = [[OFFICIAL, { expr: "smug" }], [WORKER, { ...POSES3.wave, expr: "grin" }], [NOTE, { ...POSES3.hold, prop: "notepad", expr: "smile" }]];
+  rows.forEach(([c, pose], ri) => {
+    const k = ch(c); k.pose(pose);
+    yaws.forEach((yw, i) => { shoot(yw); cell(i * CW, ri * CH, `${yw}°`); });
+    // the 2D card it came from, for likeness
+    const cv = document.createElement("canvas"); cv.width = 600; cv.height = 1000; drawChibi(cv.getContext("2d")!, c, { expr: pose.expr as any, notepad: pose.prop === "notepad", wave: ri === 1 });
+    g.drawImage(cv, 8 * CW + 20, ri * CH + 40, 600 * 0.48, 1000 * 0.48); label("2D card", 8 * CW + 20, ri * CH + 26);
+  });
+} else if (p === "poses") {
+  const names = Object.keys(POSES3) as PoseName3[], cols = 10, rows = Math.ceil(names.length / cols);
+  out.width = CW * cols; out.height = CH * rows; g.fillStyle = "#c9dbe6"; g.fillRect(0, 0, out.width, out.height);
+  const k = ch(OFFICIAL);
+  names.forEach((n, i) => { k.pose(POSES3[n] as Pose3); shoot(28, 8); cell((i % cols) * CW, Math.floor(i / cols) * CH, n); });
+} else if (p === "loop") {
+  // 64 frames @ 16 fps = 4 s: walk in toward the lens turning, stop, wave, facepalm, then a jump
+  const cols = 8, N = 64; out.width = CW * cols; out.height = CH * (N / cols);
+  const k = ch(WORKER);
+  for (let f = 0; f < N; f++) {
+    const t = f / 16; let pose: Pose3;
+    if (t < 1.5) { pose = { ...cycles3.walk(t / 0.75), yaw: -60 + 40 * t, z: -1.2 + 0.8 * t, x: 0.45 - 0.3 * t }; }
+    else if (t < 2.6) { const w = mix3({ yaw: 0, z: 0, x: 0 }, { ...cycles3.wave(t * 1.4), expr: "grin", yaw: 0, z: 0, x: 0 }, Math.min(1, (t - 1.5) / 0.25), k); pose = w; }
+    else if (t < 3.2) pose = { ...act3([[2.6, { expr: "grin" }], [2.85, "facepalm", "back"]], t, k), expr: "sad", z: 0, x: 0 };
+    else pose = { ...cycles3.jump((t - 3.2) / 0.8, k), expr: "grin" };
+    k.pose(pose); blob.position.set(pose.x ?? 0, 0.002, pose.z ?? 0); shoot(20 * Math.sin(t * 0.8), 8, 5.6, 1.0);
+    cell((f % cols) * CW, Math.floor(f / cols) * CH);
+  }
+}
+if (p === "designs") {
+  // the same 12 poses on four designs: proof that the poses are design-free
+  const pick: PoseName3[] = ["stand", "wave", "point", "facepalm", "crossArms", "sit", "kneel", "crouch", "fallBack", "kick", "carry", "cheer"];
+  out.width = CW * pick.length; out.height = CH * DESIGNS.length; g.fillStyle = "#c9dbe6"; g.fillRect(0, 0, out.width, out.height);
+  DESIGNS.forEach(([dn, make], r) => { const k = show(dn, make);
+    pick.forEach((n, i) => { k.pose({ ...(POSES3[n] as Pose3), prop: n === "carry" ? "box" : undefined, expr: n === "facepalm" ? "sad" : n === "cheer" ? "grin" : n === "fallBack" ? "shock" : "neutral" });
+      blob.position.set(0, 0.002, 0); shoot(28, 8, 5.4, 0.95); cell(i * CW, r * CH, i ? n : `${dn}: ${n}`); }); });
+}
+if (p === "dbg") {
+  const k = ch(OFFICIAL), lines: string[] = [];
+  for (const n of ["stand", "sit", "crouch", "kneel", "drive", "lie"] as PoseName3[]) { k.pose(POSES3[n] as Pose3); const j = k.joints(); lines.push(`${n}: footL ${j.footL.toArray().map((x) => x.toFixed(3))} head ${j.head.toArray().map((x) => x.toFixed(3))}`); }
+  document.body.innerHTML = "<pre id=o>" + lines.join("\n") + "</pre>";
+}
