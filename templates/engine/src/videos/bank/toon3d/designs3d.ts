@@ -1,18 +1,18 @@
 // designs3d.ts: character designs for toon3d.ts. A design is data (proportions in metres, colours) plus small builders
 // (head shape, a face drawing, hair / hats as parts). Any design takes every pose in poses3d.ts.
-//   ricksDesign(r)   THE DEFAULT (Faizal 2026-11-25): the Ricks Clips build, round head, 3.5 heads tall, bean torso,
+//   ricksDesign(r)   THE DEFAULT (Faizal 2026-11-25): the Ricks Clips build, round head, 3.5 heads tall, capsule torso,
 //                    thin ink limbs, lidded deadpan eyes.
 // Parked, not in use (Faizal dropped chibi characters 2026-11-25): chibiDesign and stickerDesign in parked/.
 // To add a design: copy ricksDesign, change the Body numbers (check: shY + torsoTop sits under the chin, upArm +
 // foreArm reaches about the hip, thigh + shin + ankleUp ~= hipY), give it a face style and parts. Nothing in the
 // engine or the poses changes.
 import * as THREE from "three";
-import { Body, Design, Kit, Part, FaceStyle, lighten, shadeDefault } from "./toon3d";
-import { hairPart } from "./hair3d";
+import { Body, Design, Kit, Part, FaceStyle, lighten, shadeDefault, mixHex, mulHex } from "./toon3d";
+import { Mark, Outfit, Hat, Hair, FaceExtras, HeadWear, bodyColor, needsWrap, needsFront, outfitWrap, outfitFront, dressSkirt, sleevesOf, hatPart, ricksHair, headWearPart, browY, faceUnder, faceOver } from "./wardrobe3d";
 
 // ---------------- ricks ----------------
 // The Ricks Clips character build, from the measured study (references/reports/characters.md, 38 head fits, 15 body
-// crops): a round head a little wider than tall (H/W 0.93, pointed crown, fuller jaw), no neck, a bean torso 0.8 head
+// crops): a round head a little wider than tall (H/W 0.93, pointed crown, fuller jaw), no neck, a capsule torso 0.8 head
 // widths wide, thin limbs as ink-dark strokes, ink-dot hands, ~3.5 heads tall. Plum ink heavier on the shadow side, a
 // soft lavender crescent on the face, a stronger soft gradient on clothes. Lidded deadpan eyes set close, tapered brows
 // high, a short dash mouth. No blush, no catchlights, no nose. A style, not a character: build your own cast with it.
@@ -25,55 +25,43 @@ export const TEMPERS = {
   nervous: { browIn: -2, browInR: -2, browOut: 1.5, browOutR: 1.5, mouthCurve: -0.15 },
 } satisfies Record<string, FaceStyle["bias"]>;
 export type Ricks = {
-  skin?: string; top: string; pants?: string; shoes?: string; build?: "adult" | "stout" | "kid";
-  hair?: { color: string; style?: "short" | "side" };
-  hat?: { color: string; kind: "cap" | "beanie" | "bowler" | "hardhat" };
-  /** at most a few clothing marks, like the reference (it shows up to ~5 per torso) */
-  detail?: ("buttons" | "belt" | "collar")[];
+  skin?: string; top: string; pants?: string; shoes?: string; build?: "adult" | "stout" | "slim" | "kid";
+  /** 9 hairstyles and 16 hats (wardrobe3d.ts). Hair shows below a hat; the brows drop under one */
+  hair?: Hair;
+  hat?: Hat;
+  /** drawn on the face: glasses, a moustache, a beard (in the hair colour) */
+  face?: FaceExtras;
+  /** worn on the head: a headset with a mic, earrings */
+  wear?: HeadWear[];
+  /** at most a few clothing marks, like the reference (it shows up to ~5 per torso): wardrobe3d.ts markCount */
+  detail?: Mark[];
+  /** the outfit's shape, colour and sleeves (wardrobe3d.ts); default = a plain shirt in `top` */
+  outfit?: Outfit;
   /** facing-side brow sits higher: a skeptical regular */
   skeptic?: boolean;
   /** the resting face: added to every emotion, so two characters with the same expr still look different */
   temper?: keyof typeof TEMPERS;
 };
 const RINK = "#241726";
-export const mixHex = (a: string, b: string, t: number) => {
-  const h = (c: string) => [1, 3, 5].map((i) => parseInt(c.slice(i, i + 2), 16));
-  const [x, y] = [h(a), h(b)]; return "#" + x.map((v, i) => Math.round(v + (y[i] - v) * t).toString(16).padStart(2, "0")).join("");
-};
-export const mulHex = (c: string, m: [number, number, number]) => mixHex(c, c, 0).replace(/[0-9a-f]{2}/g, (v, i) => Math.min(255, Math.round(parseInt(v, 16) * m[(i - 1) / 2])).toString(16).padStart(2, "0"));
+export { mixHex, mulHex };
 const ricksBody = (build: Ricks["build"]): Body => {
   // adult: head 0.5 m tall (W 0.538), chin -> torso bottom 1.1 HH, legs 1.4 HH, total 3.5 HH = 1.75 m
-  const bean = (r0: number) => (t: number) => t < r0 ? Math.sqrt(Math.max(0, 1 - ((r0 - t) / r0) ** 2)) : (1 - 0.42 * ((t - r0) / (1 - r0)) ** 1.8) * (t < 0.9 ? 1 : Math.cos(((t - 0.9) / 0.1) * Math.PI * 0.42));
+  // the body is a capsule, measured on QlDPMzGmYac (2026-11-26): a flat bottom with round corners (not an oval: Faizal 2026-11-26; measured 0.6 x its half width tall), widest low,
+  // 18 % narrower by the chin (taper and shoulder together), then a round shoulder that ends inside the head. It was an egg (42 % narrower at the top) before.
+  const capsule = (r0: number) => (t: number) => { const u = Math.max(0, (t - 0.45) / 0.55), v = Math.max(0, (t - 0.84) / 0.16);
+    return (t < r0 ? Math.max(0, 1 - ((r0 - t) / r0) ** 2.6) ** (1 / 2.6) : 1) * (1 - 0.14 * u * u) * Math.sqrt(1 - 0.72 * v * v); };
   if (build === "kid") return { headR: 0.258, headY: 1.13, neckY: 0.85, neckR: 0, shY: 0.8, shW: 0.185, hipY: 0.51, hipW: 0.06, torsoW: 0.185, torsoD: 0.15, torsoTop: 0.13,
-    upArm: 0.15, foreArm: 0.14, thigh: 0.235, shin: 0.232, ankleUp: 0.035, armR: 0.017, legR: 0.019, handR: 0.036, footL: 0.09, torsoShape: bean(0.42) };
-  const stout = build === "stout";
-  return { headR: 0.269, headY: 1.5, neckY: 1.2, neckR: 0, shY: 1.12, shW: stout ? 0.245 : 0.215, /* arms hang at the torso's sides, as drawn in the reference (shW = torsoW: wider leaves a gap at the shoulder, narrower shows arm stubs) */ hipY: 0.73, hipW: 0.07, torsoW: stout ? 0.245 : 0.215, torsoD: stout ? 0.2 : 0.17,
-    torsoTop: 0.18, upArm: 0.2, foreArm: 0.19, thigh: 0.35, shin: 0.348, ankleUp: 0.04, armR: 0.018, legR: 0.02, handR: 0.038, footL: 0.1, torsoShape: bean(stout ? 0.4 : 0.36) };
+    upArm: 0.15, foreArm: 0.14, thigh: 0.235, shin: 0.232, ankleUp: 0.035, armR: 0.017, legR: 0.019, handR: 0.036, footL: 0.09, torsoShape: capsule(0.25) };
+  const stout = build === "stout", slim = build === "slim";
+  return { headR: 0.269, headY: 1.5, neckY: 1.2, neckR: 0, shY: 1.12, shW: stout ? 0.245 : slim ? 0.165 : 0.215, /* arms hang at the torso's sides, as drawn in the reference (shW = torsoW: wider leaves a gap at the shoulder, narrower shows arm stubs) */ hipY: 0.73, hipW: 0.07, torsoW: stout ? 0.245 : slim ? 0.165 : 0.215, torsoD: stout ? 0.2 : slim ? 0.14 : 0.17,
+    torsoTop: 0.18, upArm: 0.2, foreArm: 0.19, thigh: 0.35, shin: 0.348, ankleUp: 0.04, armR: 0.018, legR: 0.02, handR: 0.038, footL: 0.1, torsoShape: capsule(stout ? 0.24 : slim ? 0.17 : 0.21) };
 };
-/** hair shell and low hats: base edges sit about 30 % down the head, like the reference */
+/** hair, hat and things worn on the head (wardrobe3d.ts) */
 const ricksParts = (r: Ricks): Part[] => {
   const parts: Part[] = [];
-  if (r.hair && !(r.hat && r.hat.kind !== "bowler")) // short hair; "side" sweeps the hairline down on one side
-    parts.push(hairPart({ color: r.hair.color, shade: 0.72, cap: { cover: 0.62, hairline: 0.72, arch: 0.18, bangs: 0, part: r.hair.style === "side" ? 1 : 0, volume: 1.05, wide: 1, sideY: 0.15, napeY: -0.45 } }));
-  if (r.hat) parts.push({ socket: "head", build: (k) => {
-    const R = k.R, g = new THREE.Group(), c = r.hat!.color, m = k.toon(c, 0.72), half = (rr: number) => new THREE.SphereGeometry(rr, 36, 18, 0, Math.PI * 2, 0, Math.PI / 2);
-    if (r.hat!.kind === "cap") {
-      g.add(k.inked(half(R * 1.07), m, [0, R * 0.3, -R * 0.02], [1, 0.72, 0.98]));
-      const brim = new THREE.CylinderGeometry(R * 0.72, R * 0.72, R * 0.06, 28, 1, false, -Math.PI / 2, Math.PI); brim.scale(1, 1, 1.1);
-      g.add(k.inked(brim, k.toon(shadeDefault(c, 0.85), 0.72), [0, R * 0.32, R * 0.72]));
-    } else if (r.hat!.kind === "beanie") {
-      g.add(k.inked(half(R * 1.08), m, [0, R * 0.22, -R * 0.02], [1, 0.95, 0.98]));
-      g.add(k.inked(new THREE.CylinderGeometry(R * 1.1, R * 1.1, R * 0.28, 36), k.toon(shadeDefault(c, 0.9), 0.72), [0, R * 0.32, -R * 0.02], [1, 1, 0.97]));
-    } else if (r.hat!.kind === "hardhat") {
-      g.add(k.inked(half(R * 1.12), m, [0, R * 0.3, -R * 0.02], [1, 0.86, 0.98]));
-      g.add(k.inked(new THREE.CylinderGeometry(R * 1.3, R * 1.3, R * 0.06, 36), m, [0, R * 0.3, R * 0.06], [1, 1, 0.95]));
-    } else {
-      g.add(k.inked(half(R * 0.8), m, [0, R * 0.42, 0], [1, 0.95, 1]));
-      g.add(k.inked(new THREE.CylinderGeometry(R * 1.15, R * 1.15, R * 0.06, 32), m, [0, R * 0.44, 0]));
-      g.add(k.inked(new THREE.CylinderGeometry(R * 0.81, R * 0.81, R * 0.12, 32), k.toon(mixHex(c, RINK, 0.5), 0.72), [0, R * 0.52, 0]));
-    }
-    return g;
-  } });
+  if (r.hair) parts.push(ricksHair(r.hair, r.hat));
+  if (r.hat) parts.push(hatPart(r.hat));
+  if (r.wear?.length) parts.push(headWearPart(r.wear));
   return parts;
 };
 /** the Ricks face as a face-engine style. Measured layout: eyes at +-0.26 R on the centre line (a dark half disc under a
@@ -81,25 +69,19 @@ const ricksParts = (r: Ricks): Part[] => {
 const ricksStyle = (r: Ricks): FaceStyle => ({
   ink: RINK, skin: r.skin ?? "#fbf8f4",
   eye: { kind: "lidded", x: 0.26, y: 0, rx: 0.1, ry: 0.15, lash: 0.058, shockR: 0.21, lid: 1.75 },
-  brow: { x0: 0.1, x1: 0.43, y: -0.41, w: 0.05, taper: true },
+  brow: { x0: 0.1, x1: 0.43, y: browY(r.hat), w: 0.05, taper: true },
   mouth: { x: 0.06, y: 0.4, w: 0.31, h: 0.26, lw: 0.08, inside: "#5a1e28", tongue: "#e86e78", grow: 0.35 },
   bias: r.temper ? TEMPERS[r.temper] : r.skeptic ? { browInR: -2.5, browOutR: -2.5 } : undefined,
+  under: r.face ? faceUnder(r.face, r.hair?.color ?? "#4a3426") : undefined, over: r.face ? faceOver(r.face, r.hair?.color ?? "#4a3426") : undefined,
 });
-const ricksFront = (r: Ricks) => (g: CanvasRenderingContext2D, B: Body) => {
-  const d = r.detail ?? [], W = B.torsoW; g.strokeStyle = RINK; g.lineWidth = W * 0.035; g.lineJoin = "round";
-  const chin = -(B.headY - B.headR * 0.93 - B.shY); // the collar tucks under the chin (origin = shoulder centre, +y down)
-  if (d.includes("collar")) for (const s of [-1, 1]) { g.beginPath(); g.moveTo(s * W * 0.04, chin + W * 0.2); g.lineTo(s * W * 0.5, chin - W * 0.02); g.lineTo(s * W * 0.46, chin + W * 0.3); g.closePath(); g.fillStyle = lighten(r.top, 0.7); g.fill(); g.stroke(); }
-  if (d.includes("buttons")) for (const yy of [0.3, 0.6, 0.9]) { g.beginPath(); g.arc(0, chin + W * (0.45 + yy), W * 0.05, 0, 7); g.fillStyle = lighten(r.top, 0.6); g.fill(); g.stroke(); }
-  if (d.includes("belt")) { const y = B.shY - B.hipY - 0.03; g.fillStyle = mixHex(r.pants ?? r.top, RINK, 0.6); g.fillRect(-W * 1.2, y, W * 2.4, W * 0.16); g.fillStyle = "#e8c45a"; g.fillRect(-W * 0.09, y + W * 0.01, W * 0.18, W * 0.14); }
-};
 export const ricksDesign = (r: Ricks): Design => {
   const skin = r.skin ?? "#fbf8f4", pants = r.pants ?? "#3d4440";
   return {
     name: `ricks-${r.build ?? "adult"}`, body: ricksBody(r.build),
-    colors: { skin, top: r.top, sleeve: RINK, pants: RINK, /* limbs are drawn ink lines: no outline on top, so they stay thin */ shoes: r.shoes ?? RINK, hand: RINK, line: RINK },
+    colors: { skin, top: bodyColor(r), sleeve: RINK, pants: RINK, /* limbs are drawn ink lines: no outline on top, so they stay thin */ shoes: r.shoes ?? RINK, hand: RINK, line: RINK },
     // face/skin (k 0.88): a faint lavender crescent; clothes: a much stronger fall-off, as measured
     shadeOf: (hex, k) => k >= 0.85 ? mulHex(hex, [0.93, 0.9, 0.97]) : mulHex(hex, [0.64, 0.6, 0.7]),
-    soft: 0.28, inkBias: 0.35, ink: 0.02, inkWorld: true, bodyBack: 0.26, // measured on QlDPMzGmYac: a smooth line 3 % of the head width on the lit side, 6 % on the shadow side
+    soft: 0.28, inkBias: 0.22, ink: 0.027, inkWorld: true, bodyBack: 0.26, // line measured on QlDPMzGmYac (2026-11-26, the hero, +-1 px): 4.3 % of the head width on the lit side, 5.3 to 7 % on the shadow side. Ink-coloured limbs get no hull, so this does not thicken them
     head: { ears: false, deform: (p, R) => {
       const h = Math.hypot(p.x, p.z), th = Math.atan2(p.y, h), n = p.y > 0 ? 1.75 : 2.3;
       const rr = (Math.abs(Math.cos(th)) ** n + Math.abs(Math.sin(th)) ** n) ** (-1 / n); // superellipse: pointed crown, full jaw
@@ -110,7 +92,44 @@ export const ricksDesign = (r: Ricks): Design => {
     // feet: short round-capped ink strokes pointing forward (the reference draws them 0.15-0.25 head widths long)
     shoe: (k) => { const L = k.B.footL, geo = new THREE.CapsuleGeometry(L * 0.2, L * 0.6, 6, 12); geo.rotateX(Math.PI / 2);
       return k.inked(geo, k.toon(r.shoes ?? RINK, 0.7), [0, -0.1 * L, 0.3 * L]); },
-    torsoFront: r.detail?.length ? ricksFront(r) : undefined,
+    torsoFront: needsFront(r) ? outfitFront(r) : undefined,
+    torsoWrap: needsWrap(r) ? outfitWrap(r) : undefined,
+    sleeves: sleevesOf(r),
+    skirt: r.outfit?.kind === "dress" ? dressSkirt(r, ricksBody(r.build)) : undefined,
     parts: ricksParts(r),
   };
+};
+
+// ---------------- role presets (2026-11-26) ----------------
+// Ready-made people in our own outfits. A role fixes the clothes; the seed picks skin, hair and temper, so two builders
+// in one shot still differ. Pure data: the same role and seed always give the same spec (scripts/wardrobe_check.ts).
+// None of these is the reference's character: never overalls + a plaid patch + a red panelled cap on one figure.
+export const ROLES = {
+  builder: { top: "#4a5568", outfit: { kind: "hivis", color: "#f2a31f" }, hat: { kind: "hardhat", color: "#f2c240" }, detail: ["nametag", "toolbelt"] },
+  chef: { top: "#fbf9f4", outfit: { kind: "apron", color: "#3a3f4a" }, hat: { kind: "chef", color: "#fbf9f4" }, detail: ["collar", "buttons", "pocket"] },
+  doctor: { top: "#6fa8c9", outfit: { kind: "coat", accent: "#3b6fd0" }, detail: ["collar", "pocket", "pen", "lanyard"] },
+  office: { top: "#f3f1ec", outfit: { kind: "suit", color: "#3b4458", accent: "#b83a3a" }, detail: ["collar", "tie", "buttons"] },
+  boss: { top: "#f3f1ec", build: "stout", outfit: { kind: "vest", color: "#5a4a3c", accent: "#2f6f5f" }, hat: { kind: "bowler", color: "#3a3440" }, detail: ["collar", "bowtie", "buttons"], temper: "smug" },
+  police: { top: "#2a3a5c", pants: "#1f2a44", hat: { kind: "police", color: "#2a3a5c" }, detail: ["collar", "badge", "buttons", "belt"], temper: "stern" },
+  farmer: { top: "#e8e2d4", outfit: { kind: "overalls", color: "#5a7d5a", accent: "#d9d2c0" }, hat: { kind: "sunhat", color: "#e6cf9a", accent: "#8a5a2c" }, detail: ["pocket"] },
+  mechanic: { top: "#8a9098", outfit: { kind: "overalls", color: "#3f4f6a", accent: "#c9ccd2" }, hat: { kind: "cap", color: "#3f4f6a" }, detail: ["nametag", "toolbelt"] },
+  student: { top: "#f3f1ec", build: "kid", outfit: { kind: "hoodie", color: "#f08a2c" }, detail: ["strings", "backpack"] },
+  waiter: { top: "#f3f1ec", build: "slim", outfit: { kind: "vest", color: "#2a2630" }, detail: ["collar", "bowtie", "buttons"] },
+  scientist: { top: "#7a9a6a", outfit: { kind: "coat" }, face: { glasses: "round" }, detail: ["collar", "pocket", "pen", "nametag"] },
+  teacher: { top: "#b8663a", outfit: { pattern: "check" }, face: { glasses: "square" }, detail: ["collar", "buttons", "belt"] },
+  tourist: { top: "#e2b23c", outfit: { accent: "#3f8f86" }, hat: { kind: "bucket", color: "#8a9a5a" }, face: { glasses: "shades" }, detail: ["stripes", "bag"] },
+  courier: { top: "#c9473f", outfit: { accent: "#f2c240" }, hat: { kind: "cap", color: "#c9473f", accent: "#f3efe4", badge: true }, detail: ["collar", "logo", "backpack"] },
+  shopper: { top: "#f3f1ec", outfit: { kind: "dress", color: "#b8527a", pattern: "dots" }, hair: { color: "#3a2a22", style: "bob" }, detail: ["collar", "bag"] },
+  artist: { top: "#f3f1ec", outfit: { kind: "apron", color: "#6a7fa8", accent: "#c9473f" }, hat: { kind: "beret", color: "#7a2f3a" }, detail: ["stripes", "pocket"] },
+} satisfies Record<string, Ricks>;
+export type Role = keyof typeof ROLES;
+const SKINS = ["#fbf8f4", "#fbf8f4", "#fbf8f4", "#f5d9c0", "#ecd0b6", "#d9a87e", "#c99a74", "#a9744f"]; // the reference's faces are mostly paper white
+const HAIRS = ["#2a2422", "#3a2a22", "#5a3b2a", "#7a4a2a", "#c9a25a", "#8a8a8a", "#a8482f"];
+const STYLES = ["short", "side", "bob", "long", "bun", "ponytail", "spiky"] as const;
+const pick = <T>(a: readonly T[], n: number, seed: number): T => { const x = Math.sin(n * 127.1 + seed * 311.7) * 43758.5453; return a[Math.floor((x - Math.floor(x)) * a.length)]; };
+/** a person for a role: `ricksDesign(roleRicks("builder", 3))`. Override any field after it: `{ ...roleRicks("chef"), top: "#..." }` */
+export const roleRicks = (role: Role, seed = 0): Ricks => {
+  const r: Ricks = ROLES[role];
+  return { ...r, skin: pick(SKINS, 1, seed), hair: { color: pick(HAIRS, 2, seed), style: r.hair?.style ?? pick(STYLES, 3, seed) },
+    outfit: r.outfit ? { ...r.outfit, seed } : undefined, temper: r.temper ?? pick(Object.keys(TEMPERS) as (keyof typeof TEMPERS)[], 4, seed) };
 };

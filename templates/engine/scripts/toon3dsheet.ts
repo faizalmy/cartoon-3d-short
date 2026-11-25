@@ -4,7 +4,7 @@
 import * as THREE from "three";
 import { buildCharacter, Character, Pose3, mix3, layer3 } from "../src/videos/bank/toon3d/toon3d";
 import { POSES3, PoseName3, cycles3, act3 } from "../src/videos/bank/toon3d/poses3d";
-import { ricksDesign, Ricks, TEMPERS } from "../src/videos/bank/toon3d/designs3d";
+import { ricksDesign, Ricks, TEMPERS, ROLES, Role, roleRicks } from "../src/videos/bank/toon3d/designs3d";
 import { perform, chatter, blink, eyes, MOUTHS } from "../src/videos/bank/toon3d/acting3d";
 import { resolveFace } from "../src/videos/bank/toon3d/face3d";
 import { stickerDesign, Sticker } from "../src/videos/bank/toon3d/parked/designs_parked";
@@ -25,6 +25,32 @@ const ground = new THREE.Mesh(new THREE.PlaneGeometry(20, 20), new THREE.MeshBas
 const chars = new Map<string, Character>();
 const show = (key: string, make: () => Character) => { let k = chars.get(key); if (!k) { k = make(); chars.set(key, k); } scene.children.filter((o) => o.userData.ch).forEach((o) => scene.remove(o)); k.root.userData.ch = 1; scene.add(k.root); return k; };
 const ch = (c: Ricks) => show(JSON.stringify(c), () => buildCharacter(ricksDesign(c)));
+const BASE: Ricks = { top: "#3f8f86", hair: { color: "#5a3b2a" }, detail: ["collar", "buttons"] };
+const HATS: [string, string, string?][] = [["cap", "#2f6f8f", "#f3efe4"], ["beanie", "#c9473f", "#f3efe4"], ["bowler", "#3a3440"], ["hardhat", "#f2c240"], ["chef", "#fbf9f4"], ["police", "#2a3a5c"], ["tophat", "#2a2630", "#b83a3a"], ["crown", "#e8c45a"],
+  ["bucket", "#8a9a5a"], ["sunhat", "#e6cf9a", "#c9473f"], ["mortarboard", "#2a2630"], ["headband", "#d8433c"], ["party", "#3f6fd0", "#f2c240"], ["beret", "#7a2f3a"], ["visor", "#f3efe4"], ["cowboy", "#9a6a3c", "#3a2a22"]];
+const SETS: Record<string, [string, Ricks][]> = {
+  outfits: [
+  ["hi-vis", { skin: "#f5c9a0", top: "#4a5568", outfit: { kind: "hivis", color: "#f2a31f" }, hat: { color: "#f2c240", kind: "hardhat" }, detail: ["nametag"] }],
+  ["apron", { top: "#c9473f", outfit: { kind: "apron" }, hair: { color: "#3a2a22" }, detail: ["pocket", "collar"] }],
+  ["suit", { top: "#f3f1ec", outfit: { kind: "suit", color: "#3b4458", accent: "#b83a3a" }, hair: { color: "#5a3b2a", style: "side" }, detail: ["collar", "tie", "buttons"] }],
+  ["lab coat", { skin: "#e6c3a0", top: "#6fa8c9", outfit: { kind: "coat", accent: "#3b6fd0" }, hair: { color: "#2a2422" }, detail: ["collar", "pocket", "pen", "nametag"] }],
+  ["hoodie", { top: "#f3f1ec", outfit: { kind: "hoodie", color: "#6b7f5e" }, hair: { color: "#c9a25a" }, detail: ["strings", "logo"] }],
+  ["overalls", { skin: "#ecd0b6", top: "#e8e2d4", outfit: { kind: "overalls", color: "#5a7d5a", accent: "#d9d2c0", seed: 4 }, hair: { color: "#7a4a2a" }, detail: ["pocket", "patch"] }],
+  ["vest", { top: "#f3f1ec", outfit: { kind: "vest", color: "#6a3f4a", accent: "#2f6f5f" }, hair: { color: "#8a8a8a", style: "side" }, detail: ["collar", "bowtie", "buttons"] }],
+  ["dress", { top: "#f3f1ec", outfit: { kind: "dress", color: "#2f7f8a", pattern: "dots" }, hair: { color: "#3a2a22" }, detail: ["collar", "buttons"] }],
+  ["check shirt", { ...BASE, top: "#b8663a", outfit: { pattern: "check" }, detail: ["collar", "belt"] }],
+  ["slim suit", { top: "#f3f1ec", build: "slim", outfit: { kind: "suit", color: "#4a6a5a", accent: "#b8663a" }, hair: { color: "#8a8a8a", style: "short" }, detail: ["collar", "tie", "buttons"] }], // not a cream jacket with gold trim over a dark shirt: that is the reference's rival
+  ["striped tee", { skin: "#c99a74", top: "#f3f1ec", pants: "#34405a", outfit: { accent: "#c9473f" }, hair: { color: "#1f1a1a" }, detail: ["stripes", "belt"] }],
+  ],
+  hats: HATS.map(([kind, color, accent]) => [kind, { ...BASE, hat: { kind: kind as any, color, accent, badge: kind === "cap" } }]),
+  hair: (["short", "side", "bob", "long", "bun", "ponytail", "pigtails", "buns", "spiky"] as const).map((style) => [style, { ...BASE, hair: { color: "#5a3b2a", style } }]),
+  roles: (Object.keys(ROLES) as Role[]).map((role, i) => [role, roleRicks(role, i)]),
+  faces: [
+    ["round glasses", { ...BASE, face: { glasses: "round" } }], ["square glasses", { ...BASE, face: { glasses: "square" } }], ["shades", { ...BASE, face: { glasses: "shades" } }],
+    ["moustache", { ...BASE, face: { moustache: true } }], ["beard", { ...BASE, face: { beard: true, moustache: true } }], ["headset", { ...BASE, wear: ["headset"] }],
+    ["earrings + bun", { ...BASE, hair: { color: "#3a2a22", style: "bun" }, wear: ["earrings"] }], ["cap + hair + glasses", { ...BASE, hat: { kind: "cap", color: "#2f6f8f" }, face: { glasses: "round" } }], ["beanie + beard", { ...BASE, hat: { kind: "beanie", color: "#5a6a4a" }, face: { beard: true } }],
+  ],
+};
 const DESIGNS: [string, () => Character][] = [["adult", () => buildCharacter(ricksDesign(OFFICIAL))], ["stout", () => buildCharacter(ricksDesign(NOTE))], ["kid", () => buildCharacter(ricksDesign({ skin: "#ecd0b6", top: "#f08a2c", pants: "#3b5b9a", build: "kid", hat: { color: "#e2453c", kind: "beanie" } }))]];
 const shoot = (yawDeg: number, pitchDeg = 6, dist = 5.2, ty = 0.95) => {
   const a = yawDeg * Math.PI / 180, e = pitchDeg * Math.PI / 180;
@@ -35,7 +61,25 @@ const label = (t: string, x: number, y: number, s = 20) => { g.fillStyle = "#1c2
 const cell = (x: number, y: number, name?: string) => { g.drawImage(r.domElement, x, y); if (name) label(name, x + 10, y + 26); };
 const p = new URLSearchParams(location.search).get("p") ?? "turn";
 
-if (p === "turn") {
+if (p === "wardrobe") {
+  // one row per piece: six angles and two hard poses. ?set=outfits|hats|hair|faces, ?a=&b= picks the rows (3 rows per window at k=2), ?z=1 frames the upper body, ?z=2 the head, ?set=roles shows the role presets
+  const SET = SETS[Q.get("set") ?? "outfits"], Z = Q.get("z") === "1", rows = SET.slice(+(Q.get("a") ?? 0), +(Q.get("b") ?? SET.length));
+  const allCols: [string, number, Pose3][] = [["0°", 0, {}], ["45°", 45, {}], ["90°", 90, {}], ["135°", 135, {}], ["180°", 180, {}], ["315°", 315, {}], ["crossArms", 20, POSES3.crossArms], ["sit", 20, POSES3.sit]];
+  const cols = allCols.filter((_, i) => !Q.get("c") || Q.get("c")!.split(",").includes(String(i))); // ?c=0,3 keeps only those columns
+  out.width = CW * cols.length; out.height = CH * rows.length;
+  rows.forEach(([name, spec], ri) => cols.forEach(([cn, yaw, pose], ci) => { const k = ch(spec); k.pose({ expr: "neutral", ...pose }); blob.position.set(0, 0.002, 0);
+    if (Q.get("z") === "2") shoot(yaw, 4, 2.7, 1.45); else if (Z) shoot(yaw, 4, 2.7, 1.12); else shoot(yaw); cell(ci * CW, ri * CH, ci ? cn : `${name}: ${cn}`); }));
+} else if (p === "wrapcal") {
+  // calibration of Design.torsoWrap: red = front centre, blue = shoulder height, "F" right of centre (must read un-mirrored on screen right), green band round the waist, yellow = the back seam
+  const yaws = [0, 45, 90, 135, 180, 225, 270, 315]; out.width = CW * 8; out.height = CH;
+  const k = show("wrapcal", () => buildCharacter({ ...ricksDesign({ top: "#3f8f86" }), torsoWrap: (g, B, C) => {
+    g.fillStyle = "#2f9a4a"; g.fillRect(-C / 2, 0.22, C, 0.04);
+    g.fillStyle = "#e8d23a"; g.fillRect(-C / 2, -1, 0.012, 2); g.fillRect(C / 2 - 0.012, -1, 0.012, 2);
+    g.fillStyle = "#d8322c"; g.fillRect(-0.004, -1, 0.008, 2); g.fillStyle = "#2c56d8"; g.fillRect(-C / 2, -0.004, C, 0.008);
+    g.fillStyle = "#ffffff"; g.font = "700 0.12px system-ui"; g.fillText("F", 0.05, 0.18);
+  } }));
+  yaws.forEach((y, i) => { k.pose({}); shoot(y, 6, 2.6 , 0.95); cell(i * CW, 0, `${y}°`); });
+} else if (p === "turn") {
   const yaws = [0, 45, 90, 135, 180, 225, 270, 315];
   out.width = CW * 8; out.height = CH * 3; g.fillStyle = "#c9dbe6"; g.fillRect(0, 0, out.width, out.height);
   const rows: [Ricks, Pose3][] = [[OFFICIAL, { expr: "smug" }], [WORKER, { ...POSES3.wave, expr: "grin" }], [NOTE, { ...POSES3.hold, prop: "notepad", expr: "smile" }]];

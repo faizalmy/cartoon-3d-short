@@ -24,9 +24,13 @@ Two character systems ship with it.
 |---|---|
 | ![designs](assets/designs.png) | ![poses](assets/poses.png) |
 
-The default design is `ricksDesign`. It stands 3.5 heads tall. It has a round deadpan head with a bold smooth outline that runs under the chin, a bean torso, drawn ink-line limbs with dot hands, and plum ink that is heavier on the shadow side:
+The default design is `ricksDesign`. It stands 3.5 heads tall. It has a round deadpan head with a bold smooth outline that runs under the chin, a capsule torso with a flat round-cornered bottom, drawn ink-line limbs with dot hands, and plum ink that is heavier on the shadow side:
 
 ![ricks build](assets/ricks.png)
+
+The wardrobe (`wardrobe3d.ts`) dresses that build: 9 outfits, 16 hats, 9 hairstyles, glasses and beards, carried bags, and 16 role presets (`roleRicks("builder", seed)`), each shown here from the front and the back:
+
+![role presets](assets/roles.png)
 
 The face engine draws 60 named emotions from one blendable face state, with head FX (sweat, anger, "?", "!", sparkles, hearts, zzz):
 

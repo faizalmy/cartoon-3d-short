@@ -19,6 +19,8 @@ The test sheets are built by `scripts/toon3dsheet.ts`. Each page is the file nam
 | `?p=temper` | the five resting faces across 12 emotions |
 | `?p=faces` | the face engine: 24 emotions on two styles, a blend strip, talk over an emotion, film-size faces |
 | `?p=sticker` | PARKED: the sticker-chibi build (not in use) |
+| `?p=wardrobe` | the Ricks wardrobe: `&set=outfits`, `hats`, `hair`, `faces` or `roles`, one row per piece from six angles plus crossArms and sit. `&k=2` doubles the cell, `&a=&b=` picks rows, `&c=0,3` picks columns, `&z=2` frames the head |
+| `?p=wrapcal` | calibration of `torsoWrap`: front centre, seam at the back, no mirroring |
 | `?p=hair` | the hair engine: 12 hairstyles from the front and back, and one style through 12 poses (hanging, sway, lift) |
 
 Build and screenshot the sheets from the project root (headless Chrome needs SwiftShader for WebGL; `--disable-gpu` gives a blank canvas):
@@ -119,7 +121,7 @@ hairPart({ color: "#6b3f2a", tips: "#e8875a",
 
 Use `ricksDesign` unless a film asks for another look. It replaced the old `beanDesign` (Faizal, 2026-11-25).
 
-`ricksDesign(r)` matches the measured Ricks Clips characters (`references/reports/characters.md`). Adults stand **3.5 heads tall** (head 0.5 m, 1.75 m), `build: "stout"` is the same height and wider, and `build: "kid"` is 2.85 heads. Options: `skin`, `top`, `pants`, `shoes`, `hair: { color, style: "short" | "side" }`, `hat: { color, kind: "cap" | "beanie" | "bowler" | "hardhat" }`, `detail: ["collar", "buttons", "belt"]` and `skeptic` (the facing-side brow sits higher). Faces: `neutral` (lidded deadpan, the default), `stern`, `smug`, `smile`, `grin`, `laugh`, `sad`, `nervous` and `shock`. Check the height with `?p=ricksdbg`.
+`ricksDesign(r)` matches the measured Ricks Clips characters (`references/reports/characters.md`). Adults stand **3.5 heads tall** (head 0.5 m, 1.75 m), `build: "stout"` is the same height and wider, `build: "slim"` is narrower (0.6 head widths), and `build: "kid"` is 2.85 heads. The body is a capsule: straight sides, a flat bottom with round corners (not an oval, not an egg: Faizal 2026-11-26), round shoulders that end behind the head. Options: `skin`, `top`, `pants`, `shoes`, `hair`, `hat`, `face`, `wear`, `outfit`, `detail` (all in the wardrobe section below) and `skeptic` (the facing-side brow sits higher). Faces: `neutral` (lidded deadpan, the default), `stern`, `smug`, `smile`, `grin`, `laugh`, `sad`, `nervous` and `shock`. Check the height with `?p=ricksdbg`.
 
 ## The sticker-chibi build (PARKED, not in use)
 
@@ -219,6 +221,22 @@ Per frame: `ch.pose(layer3(bodyPose, perform({ f, beats: [[0, "neutral"], [27, "
 - Sharpness: add `&k=3` to any page to render cells at 1080x1680 (film size). The acting page then takes `&a=0&b=16` for a frame range (4 columns, window 4320x6720 per 16 frames). Judge sharpness only at this size; the small sheets are soft because they are small. Every design draws its face and clothes front at 2048 px by default (`DRAW_PX`); `face.px` overrides the face only (the clothes front always uses `DRAW_PX`; FX sprites stay 512 px). Not yet run in a film with many characters: each face is about 16 MB per upload and re-uploads when the expression changes.
 - Not built yet: listener reactions and body beats.
 
+## The wardrobe (`wardrobe3d.ts`, 2026-11-26)
+
+Clothes, hats, hair and face extras for the Ricks build. Measured study: `~/Social/reports/research/2026-11-26-wardrobe.md`.
+
+- **Rule: anything that hugs the upper body is a drawing, not a mesh.** A new upper-body mesh shows through at the body's edge (the depth push). Meshes are for silhouette only: hats, hair, a skirt.
+- **No cloth sleeves.** The reference draws every arm as a plain ink stroke, whatever the top is. `outfit.sleeves` exists but no preset uses it.
+- **`outfit`**: `kind` = `shirt` (default), `overalls`, `apron`, `coat`, `suit`, `hoodie`, `vest`, `hivis`, `dress`; `color` (the garment), `accent`, `pattern: "dots" | "check"`, `seed`. Drawn all round the body by `Design.torsoWrap` (x = metres round the body from the front centre, the seam on the spine).
+- **`detail`** (at most 5 marks per body, like the reference): `collar`, `buttons`, `belt`, `pocket`, `pen`, `tie`, `bowtie`, `badge`, `nametag`, `patch`, `zip`, `lanyard`, `logo`, `strings`, `stripes`, `hem`, and three carried things drawn round the body: `bag`, `toolbelt`, `backpack`.
+- **`hat`**: 16 kinds (`cap`, `beanie`, `bowler`, `hardhat`, `chef`, `police`, `tophat`, `crown`, `bucket`, `sunhat`, `mortarboard`, `headband`, `party`, `beret`, `visor`, `cowboy`). Hats sit low and the brows drop under them. Under a closed hat the hair above the hat's edge tucks inside the skull (`cap.top` in the hair engine).
+- **`hair`**: `{ color, style }`, 9 styles (`short`, `side`, `bob`, `long`, `bun`, `ponytail`, `pigtails`, `buns`, `spiky`). **`face`**: `glasses: "round" | "square" | "shades"`, `moustache`, `beard`. **`wear`**: `headset`, `earrings`.
+- **Role presets** (`designs3d.ts`): `ricksDesign(roleRicks("builder", seed))`. 16 roles: builder, chef, doctor, office, boss, police, farmer, mechanic, student, waiter, scientist, teacher, tourist, courier, shopper, artist. The role fixes the clothes; the seed picks skin, hair and temper.
+- **Self-check** (no browser): `node_modules/.bin/esbuild scripts/wardrobe_check.ts --bundle --platform=node --log-level=error | node`. It checks: at most 5 marks, the same seed gives the same person, brows clear of every hat, and no preset rebuilds the reference's own character.
+- **Hat building rules** (each one fixed a real fault): a thin brim is a flattened ball (`disc`), and every cylinder is welded (`cyl`), because a bold ink hull splits on hard edges into stray lines; a crown must be wider than the skull at its base, or the head shows between brim and crown; a closed hat must rise above the crown of the head.
+- **Our characters only.** Never overalls + a plaid patch + a red panelled cap on one figure (their character). Head covers (hijab, turban, headscarf) are not built yet.
+- Known limits: a seated short skirt reads as a wide ring; the visor band sinks a little into the hair; hair shows between the points of the crown; outfits are checked standing, crossArms and sit only.
+
 ## The drawn-card look (Ricks build, 2026-11-26)
 
 Design fields in `toon3d.ts` that make a 3D model read as a drawn card:
@@ -228,4 +246,4 @@ Design fields in `toon3d.ts` that make a 3D model read as a drawn card:
 - A part filled with the line colour (ink limbs, ink hands, ink shoes) gets no outline. A bold outline on a thin part turns it into a fat tube and saws into what it touches.
 - `bodyBack` (metres): the top of the torso sits further back in depth only; the picture does not move. The push grades in over the upper half of the torso (0.5 to 0.8 of its height), so the head keeps its full outline under the chin. It needs about torso depth + 0.1 m (the inner edge of the head's outline sits about 0.1 m behind the head centre). Never push the legs or the whole torso: a pushed part sinks behind any floor, seat or desk edge it touches. Put the shoulders on the torso's edge (`shW` = `torsoW`): further in, hanging arms show as stubs over the shirt; further out, a raised arm floats off the body.
 - `deform` welds the normals of doubled seam vertices. Any new geometry that gets an ink hull after `computeVertexNormals` needs `weldNormals`, or the outline cracks along the seam.
-- Known limits: an arm behind the back can show over the torso near its edge, and in 3/4 views the far shoulder shows as a small ink dot on the torso's edge (both come from the depth push); the depth push is not yet tested in a film with lens blur or depth passes; the bowler brim draws as a thin line; from the side and back the hair edge on the cheek is jagged with thin pale lines (the hair shell's tucked flap crossing the skull; a meridian-snap rewrite on 2026-11-26 flattened the fringe and was reverted).
+- Known limits: an arm behind the back can show over the torso near its edge, and in 3/4 views the far shoulder shows as a small ink dot on the torso's edge (both come from the depth push); the depth push is not yet tested in a film with lens blur or depth passes; from the side and back the hair edge on the cheek is jagged with thin pale lines (the hair shell's tucked flap crossing the skull; a meridian-snap rewrite on 2026-11-26 flattened the fringe and was reverted).

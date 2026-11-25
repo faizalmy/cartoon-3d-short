@@ -23,6 +23,8 @@ export type HairSpec = {
    *  height (R); arch = how fast the hairline rises toward the temples; bangs = number of bang points (0 = a straight
    *  fringe); depth = how far the points drop; part = -1..1 sweeps the hairline down on one side; volume = shell size */
   cap?: { cover?: number; hairline?: number; arch?: number; bangs?: number; depth?: number; part?: number; volume?: number; wide?: number;
+    /** under a hat: the shell above this height (R) tucks inside the skull, so no hair or hair outline pokes through the hat */
+    top?: number;
     /** how low the hair reaches beside the face (sideY) and at the back of the neck (napeY), in R; defaults follow back */
     sideY?: number; napeY?: number };
   /** side curtains down past the cheeks: len = how far below the head centre (R) */
@@ -70,6 +72,7 @@ export const hairPart = (H: HairSpec): Part => ({
       const side = R * (C.napeY + (C.sideY - C.napeY) * sm(-0.5, 0.0, fz)), minY = side + (front - side) * sm(0.05, 0.4, fz);
       // below the hairline the shell is a flat flap; tuck it inside the skull, or its outline shows as a second line beside the head's
       if (p.y < minY) { p.y = minY + (p.y - minY) * 0.1; p.x *= 0.94; p.z *= 0.94; }
+      if (C.top !== undefined && p.y > R * C.top) p.multiplyScalar(0.7);
       p.x *= C.wide; p.z *= 0.93;
     });
     g.add(k.inked(shell, hm));

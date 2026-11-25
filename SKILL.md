@@ -71,16 +71,18 @@ User rules that apply:
   - **Standard design: Ricks Clips build (`ricksDesign`, 2026-11-25, Faizal: "make Ricks Clips characters run about 3.5 heads tall as standard"; "merge ricksDesign as standard"; it replaced `beanDesign`):** use it for every toon3d character unless a film asks for another design.
     Built from the measured study (`references/reports/characters.md`). **Standard: adults 3.5 heads tall** (head 0.5 m,
     1.75 m standing; measured 3.52 on the `?p=ricksdbg` page); stout adults the same height with a wider torso; kids 2.85
-    heads (2.84 measured; reference 2.7-3.0). Round head H/W 0.93 with a pointed crown and full jaw, no neck, bean torso
-    0.8 head widths wide, ink-dark stroke limbs, ink-dot hands, round stroke feet. Lidded deadpan eyes 0.26 R off centre,
+    heads (2.84 measured; reference 2.7-3.0); `slim` adults 0.6 head widths wide. Round head H/W 0.93 with a pointed crown and full jaw, no neck, a capsule torso
+    0.8 head widths wide (straight sides, a flat bottom with round corners, not an oval or an egg: Faizal 2026-11-26), ink-dark stroke limbs, ink-dot hands, round stroke feet. Lidded deadpan eyes 0.26 R off centre,
     tapered brows high, a short tilted dash mouth; no blush, no catchlights, no nose. Plum ink #241726 heavier on the
-    shadow side (`inkBias`), a soft lavender crescent on faces and a stronger soft fall-off on clothes (`soft`). Hair
-    shells and low hats (cap, beanie, bowler, hard hat), up to a few clothing marks (collar, buttons, belt). Sheet:
-    `?p=ricks`. Any new 3D character meant to match Ricks Clips uses this build unless asked otherwise.
+    shadow side (`inkBias`), a soft lavender crescent on faces and a stronger soft fall-off on clothes (`soft`). Wardrobe
+    (`wardrobe3d.ts`, 2026-11-26): 9 outfits drawn round the body, prints, 19 marks (at most 5 per body), 16 low hats, 9
+    hairstyles, glasses and beards, carried bags, and 16 role presets (`roleRicks("builder", seed)`). No cloth sleeves:
+    arms are always ink strokes. How-to and rules: `toon3d.md` "The wardrobe". Sheets: `?p=ricks`, `?p=wardrobe`. Any new 3D character meant to match Ricks Clips uses this build unless asked otherwise.
   - **Drawn-card look of the Ricks build (2026-11-26, measured on a reference Short; study in
     `~/Social/reports/research/2026-11-25-ricksclips-face-acting.md` "Character study"):**
-    - **Line:** bold and smooth, never lumpy. Set in metres on the model (`ink: 0.02`, `inkWorld`), so it scales with the
-      character. About 3 % of the head width on the lit side and 6 % on the shadow side (`inkBias: 0.35`).
+    - **Line:** bold and smooth, never lumpy. Set in metres on the model (`ink`, `inkWorld`), so it scales with the
+      character. About 4.3 % of the head width on the lit side and 6 % on the shadow side (`ink: 0.027`, `inkBias: 0.22`;
+      re-measured 2026-11-26 on the reference's hero, Faizal: "outline need to be bold").
     - **Limbs and hands are drawn ink lines:** pure ink colour, so they take no outline (a part filled with the line colour
       gets no hull). Arm radius 0.018 m, leg 0.02 m, hand dot 0.038 m (Faizal: "make the leg and hand bolder").
     - **Stacked cards (`bodyBack: 0.26`):** the top of the torso sits 0.26 m further back in depth only (graded in over its

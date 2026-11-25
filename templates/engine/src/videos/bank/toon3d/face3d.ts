@@ -139,6 +139,8 @@ export type FaceStyle = {
   bias?: Partial<Record<"browIn" | "browOut" | "browInR" | "browOutR" | "mouthSkew" | "mouthCurve" | "eyeOpen" | "lowerLid", number>>;
   /** a blush the style always has (sticker); state.blush adds on top */
   blush?: { x: number; y: number; rx: number; ry: number; color: string; ticks?: string; always?: boolean };
+  /** fixed drawings of this character on the face canvas: under = below the features (a beard), over = on top (glasses, a moustache) */
+  under?: (g: CanvasRenderingContext2D) => void; over?: (g: CanvasRenderingContext2D) => void;
 };
 const U = 0.02; // one card unit in head radii
 const clamp01 = (v: number) => Math.max(0, Math.min(1, v));
@@ -159,9 +161,11 @@ export const drawFace = (g: CanvasRenderingContext2D, S: FaceStyle, f0: FaceStat
   }
   if (f.gloom > 0.02) { g.save(); g.globalAlpha = 0.55 * clamp01(f.gloom); g.strokeStyle = ink; g.lineWidth = 0.03; // forehead gloom lines
     for (let i = 0; i < 6; i++) { const x = -0.45 + i * 0.18; g.beginPath(); g.moveTo(x, -0.85); g.lineTo(x, -0.85 + 0.35 * clamp01(f.gloom) * (0.7 + 0.3 * ((i * 37) % 5) / 4)); g.stroke(); } g.restore(); }
+  if (S.under) { g.save(); S.under(g); g.restore(); }
   for (const s of [-1, 1]) eye(g, S, f, s);
   for (const s of [-1, 1]) brow(g, S, f, s);
   mouth(g, S, f);
+  if (S.over) { g.save(); S.over(g); g.restore(); }
 };
 
 const eye = (g: CanvasRenderingContext2D, S: FaceStyle, f: FaceState, s: number) => {
