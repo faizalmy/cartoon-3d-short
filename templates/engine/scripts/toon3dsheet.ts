@@ -3,7 +3,7 @@ import * as THREE from "three";
 import { Chibi, drawChibi } from "../src/videos/bank/chibi";
 import { buildCharacter, Character, Pose3, mix3, layer3 } from "../src/videos/bank/toon3d";
 import { POSES3, PoseName3, cycles3, act3 } from "../src/videos/bank/poses3d";
-import { chibiDesign, beanDesign, ricksDesign, Ricks, stickerDesign, Sticker } from "../src/videos/bank/designs3d";
+import { chibiDesign, ricksDesign, Ricks, stickerDesign, Sticker } from "../src/videos/bank/designs3d";
 
 const OFFICIAL: Chibi = { skin: "#f3d6bc", hair: "#1e1c26", hairStyle: "neat", iris: "#3a3440", shirt: "#f2f2ee", jacket: "#2a3450", tie: "#3a5a8a", pants: "#2a3450", shoes: "#1a1a1a", age: "adult", glasses: "square" };
 const WORKER: Chibi = { skin: "#9a6440", hair: "#1a1210", hairStyle: "messy", iris: "#4a2e1e", shirt: "#d85a3a", pants: "#3a3a48", shoes: "#5a3a2a", age: "young", hardhat: "#f2c240" };
@@ -20,8 +20,8 @@ const ground = new THREE.Mesh(new THREE.PlaneGeometry(20, 20), new THREE.MeshBas
 const chars = new Map<string, Character>();
 const show = (key: string, make: () => Character) => { let k = chars.get(key); if (!k) { k = make(); chars.set(key, k); } scene.children.filter((o) => o.userData.ch).forEach((o) => scene.remove(o)); k.root.userData.ch = 1; scene.add(k.root); return k; };
 const ch = (c: Chibi) => show(JSON.stringify(c), () => buildCharacter(chibiDesign(c)));
-const BEAN = beanDesign({ head: "#f6f2ec", top: "#3f7a5a", hat: { color: "#6a3a2a", kind: "bowler" } });
-const DESIGNS: [string, () => Character][] = [["chibi", () => buildCharacter(chibiDesign(OFFICIAL))], ["tall", () => buildCharacter(chibiDesign(OFFICIAL, "tall"))], ["bean", () => buildCharacter(BEAN)], ["chibi kid", () => buildCharacter(chibiDesign({ ...WORKER, hardhat: undefined, cap: "#2f7a4a", shorts: true, skin: "#e8bc94", shirt: "#f2c84a" }))]];
+const RICKS = ricksDesign({ top: "#3f7a5a", hat: { color: "#6a3a2a", kind: "bowler" } });
+const DESIGNS: [string, () => Character][] = [["ricks", () => buildCharacter(RICKS)], ["chibi", () => buildCharacter(chibiDesign(OFFICIAL))], ["tall", () => buildCharacter(chibiDesign(OFFICIAL, "tall"))], ["chibi kid", () => buildCharacter(chibiDesign({ ...WORKER, hardhat: undefined, cap: "#2f7a4a", shorts: true, skin: "#e8bc94", shirt: "#f2c84a" }))]];
 const shoot = (yawDeg: number, pitchDeg = 6, dist = 5.2, ty = 0.95) => {
   const a = yawDeg * Math.PI / 180, e = pitchDeg * Math.PI / 180;
   cam.position.set(Math.sin(a) * Math.cos(e) * dist, ty + Math.sin(e) * dist, Math.cos(a) * Math.cos(e) * dist); cam.lookAt(0, ty, 0); r.render(scene, cam);
@@ -62,7 +62,7 @@ if (p === "turn") {
   }
 }
 if (p === "designs") {
-  // the same 12 poses on four designs: proof that the poses are design-free
+  // the same 12 poses on four designs (ricks is the standard): proof that the poses are design-free
   const pick: PoseName3[] = ["stand", "wave", "point", "facepalm", "crossArms", "sit", "kneel", "crouch", "fallBack", "kick", "carry", "cheer"];
   out.width = CW * pick.length; out.height = CH * DESIGNS.length; g.fillStyle = "#c9dbe6"; g.fillRect(0, 0, out.width, out.height);
   DESIGNS.forEach(([dn, make], r) => { const k = show(dn, make);

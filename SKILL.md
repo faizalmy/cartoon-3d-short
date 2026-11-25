@@ -67,9 +67,9 @@ User rules that apply:
   generic"):** real 3D models that read as 2D, with flat fill, one hard shadow step, an ink hull outline and a face drawn on the head.
   - **They turn to any angle** and can lie down, sit, kneel, fall and act from any camera.
   - **Engine:** `templates/engine/src/videos/bank/toon3d.ts`. Poses: `poses3d.ts` (about 60 presets plus cycles: walk, run, jump, wave, talk; `act3` keyed actions).
-  - **Designs:** `designs3d.ts` has chibi (`chibi.ts` face), tall adult, bean, **ricks** (`ricksDesign`) and **sticker** (`stickerDesign`). Any design is data only.
-  - **Ricks Clips build (`ricksDesign`, 2026-11-25, Faizal: "make Ricks Clips characters run about 3.5 heads tall as standard"):**
-    built from the measured study (`references/reports/characters.md`). **Standard: adults 3.5 heads tall** (head 0.5 m,
+  - **Designs:** `designs3d.ts` has **ricks** (`ricksDesign`, the standard), chibi (`chibi.ts` face), tall adult and **sticker** (`stickerDesign`). Any design is data only.
+  - **Standard design: Ricks Clips build (`ricksDesign`, 2026-11-25, Faizal: "make Ricks Clips characters run about 3.5 heads tall as standard"; "merge ricksDesign as standard"; it replaced `beanDesign`):** use it for every toon3d character unless a film asks for another design.
+    Built from the measured study (`references/reports/characters.md`). **Standard: adults 3.5 heads tall** (head 0.5 m,
     1.75 m standing; measured 3.52 on the `?p=ricksdbg` page); stout adults the same height with a wider torso; kids 2.85
     heads (2.84 measured; reference 2.7-3.0). Round head H/W 0.93 with a pointed crown and full jaw, no neck, bean torso
     0.8 head widths wide, ink-dark stroke limbs, ink-dot hands, round stroke feet. Lidded deadpan eyes 0.26 R off centre,
@@ -97,7 +97,7 @@ User rules that apply:
     head's rotation and move with the `hairSway` / `hairLift` pose channels. Ricks and sticker use it. Sheet `?p=hair`.
   - **How-to:** `toon3d.md` covers use, adding a design, mounting in a film, and what card tools do not apply. Test sheet: `scripts/toon3dsheet.ts`.
   - **Pose source:** `~/Social/reports/research/2026-11-25-ricksclips-poses.md`. Ricks Clips itself uses flat cards that face the camera with drawn 3/4 heads.
-  - **When to use:** on request. The first film is the US immigrants story (chibi cast). The bean cards (`toon.ts`, crew) stay the default until he says otherwise.
+  - **When to use:** on request; when used, `ricksDesign` is the default. The first film is the US immigrants story (chibi cast). The bean cards (`toon.ts`, crew) stay the default until he says otherwise.
 - The old "fable" variant (LostClips: nameless fable script, lamp-lit sets, whip-pan cutting, label cards) was folded into
   core on 2026-11-24: its built card look is the crew look above, and its caption spec is house-rules.md "Burned-in
   captions". The unbuilt rest is archived at `~/Social/_archive/2026-11-24/skills/cartoon-3d-short-unused/references/variants/fable.md`; use it only if Faizal asks for that style.

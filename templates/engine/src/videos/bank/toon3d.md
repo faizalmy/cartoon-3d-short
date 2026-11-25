@@ -34,9 +34,9 @@ Window sizes: `turn` is 3240x1680, `poses` is 3600x3360 and `loop` is 2880x4480.
 ```ts
 import { buildCharacter, mix3 } from "./toon3d";
 import { POSES3, cycles3, act3 } from "./poses3d";
-import { chibiDesign, beanDesign, ricksDesign } from "./designs3d";
+import { ricksDesign, chibiDesign, stickerDesign } from "./designs3d";
 
-const ch = buildCharacter(chibiDesign(OFFICIAL));   // or beanDesign({...}), ricksDesign({ top: "#3f8f86" }), or your own Design
+const ch = buildCharacter(ricksDesign({ top: "#3f8f86" }));   // the standard; or chibiDesign(OFFICIAL), stickerDesign({...}), or your own Design
 scene.add(ch.root);
 // every frame (pure function of the pose):
 ch.pose({ ...POSES3.point, expr: "smug", yaw: 30, x: 1.2 });
@@ -92,7 +92,7 @@ Faces are one numeric state, drawn by a per-design style, so emotions blend and 
   - optional always-on blush;
   - `bias` for a quirk.
 
-  The old `face: { draw }` path still works; chibi and bean use it.
+  The old `face: { draw }` path still works; chibi uses it.
 
 ## The hair engine (`hair3d.ts`)
 
@@ -112,7 +112,9 @@ hairPart({ color: "#6b3f2a", tips: "#e8875a",
 - **Motion:** the pose channels `hairSway` (−1..1, swing sideways) and `hairLift` (0..1, rises on a jump or a fall) move them. Both blend in `mix3`. They are pure functions of the pose with no springs, so render chunks agree; key them with the action (a turn, a landing).
 - **Ricks and sticker use it.** `stickerDesign({ style })` maps its seven styles to specs, or takes `hairSpec` for a custom one.
 
-## The Ricks Clips build (standard: 3.5 heads)
+## The standard design: `ricksDesign` (Ricks Clips, 3.5 heads)
+
+Use `ricksDesign` unless a film asks for another look. It replaced the old `beanDesign` (Faizal, 2026-11-25).
 
 `ricksDesign(r)` matches the measured Ricks Clips characters (`references/reports/characters.md`). Adults stand **3.5 heads tall** (head 0.5 m, 1.75 m), `build: "stout"` is the same height and wider, and `build: "kid"` is 2.85 heads. Options: `skin`, `top`, `pants`, `shoes`, `hair: { color, style: "short" | "side" }`, `hat: { color, kind: "cap" | "beanie" | "bowler" | "hardhat" }`, `detail: ["collar", "buttons", "belt"]` and `skeptic` (the facing-side brow sits higher). Faces: `neutral` (lidded deadpan, the default), `stern`, `smug`, `smile`, `grin`, `laugh`, `sad`, `nervous` and `shock`. Check the height with `?p=ricksdbg`.
 
@@ -138,7 +140,7 @@ hairPart({ color: "#6b3f2a", tips: "#e8875a",
 
 ## Add a design
 
-Copy `beanDesign`, `ricksDesign` or `chibiDesign` and change these:
+Copy `ricksDesign` (or `chibiDesign` / `stickerDesign`) and change these:
 
 1. **`body`, the proportions in metres.** Checks:
    - `thigh + shin + ankleUp ≈ hipY`;
@@ -184,11 +186,11 @@ The engine and the poses never change for a new design.
 
 ## Status (2026-11-25)
 
-- **Built:** the engine, about 60 poses, the cycles, and five designs (chibi, tall, bean, ricks, sticker), the face engine and the hair engine. Tested on the turn, poses, designs, loop, ricks, sticker, faces and hair sheets only.
+- **Built:** the engine, about 60 poses, the cycles, and four designs (ricks, the standard; chibi, tall, sticker), the face engine and the hair engine. Tested on the turn, poses, designs, loop, ricks, sticker, faces and hair sheets only.
 - **Not yet used in a rendered film:** the first one is the US immigrants film. Expect fixes there to come back here.
 - **Known gaps:**
   - Lying face-down needs a camera clear of the head.
   - There is no back-of-head face drawing.
-  - Hands are mittens with no fingers on chibi, bean and Ricks (sticker has fingers).
+  - Hands are mittens with no fingers on chibi and Ricks (sticker has fingers).
   - Hair sway is pose-driven, not physics: on a high `hairLift` a twintail can stick out flat.
   - The robe skirt lets a thigh poke through in kneel and kick.

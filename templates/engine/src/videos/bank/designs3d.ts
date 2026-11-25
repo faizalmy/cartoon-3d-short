@@ -1,10 +1,10 @@
 // designs3d.ts: character designs for toon3d.ts. A design is data (proportions in metres, colours) plus small builders
 // (head shape, a face drawing, hair / hats as parts). Any design takes every pose in poses3d.ts.
+//   ricksDesign(r)          THE STANDARD (Faizal 2026-11-25): the Ricks Clips build, round head, 3.5 heads tall, bean
+//                           torso, thin ink limbs, lidded deadpan eyes. It replaces the old beanDesign.
 //   chibiDesign(c)          the immigrants film cast: head ~40 % of the height, the 2D chibi face (chibi.ts)
 //   chibiDesign(c, "tall")  the same outfit, face and hair on a 7-head adult
-//   beanDesign(b)           a bean: tall bean head, no neck, stick limbs, dot hands, ink-dot face
-//   ricksDesign(r)          the Ricks Clips build: round head, 3.5 heads tall, bean torso, thin ink limbs, lidded deadpan eyes
-//   stickerDesign(s)        sticker chibi: 2.5 heads, wide soft-square head, big lashed eyes set low, flat blush, heavy violet ink
+//   stickerDesign(s)        sticker chibi: 4.5 heads (2.5 crop option), wide soft-square head, big lashed eyes set low, flat blush, heavy violet ink
 // To add a design: copy one of these, change the Body numbers (check: shY + torsoTop sits under the chin, upArm +
 // foreArm reaches about the hip, thigh + shin + ankleUp ~= hipY), give it a face drawing and parts. Nothing in the
 // engine or the poses changes.
@@ -100,48 +100,6 @@ export const chibiDesign = (c: Chibi, build: "chibi" | "tall" = "chibi"): Design
   shorts: c.shorts,
   parts: [chibiHair(c)],
 });
-
-// ---------------- bean ----------------
-export type Bean = { head: string; top: string; limbs?: string; shoes?: string; hat?: { color: string; kind: "cap" | "bowler" } };
-/** a bean card in 3D: tall bean head (no neck), small bean body, stick limbs and dot hands in ink, an ink-dot face */
-export const beanDesign = (b: Bean): Design => {
-  const ink = b.limbs ?? LINE;
-  const body: Body = { headR: 0.27, headY: 1.4, neckY: 1.08, neckR: 0, shY: 1.0, shW: 0.13, hipY: 0.56, hipW: 0.065,
-    torsoW: 0.16, torsoD: 0.13, torsoTop: 0.06, upArm: 0.2, foreArm: 0.19, thigh: 0.26, shin: 0.25, ankleUp: 0.05,
-    armR: 0.017, legR: 0.019, handR: 0.032, footL: 0.085, torsoShape: (t) => 0.62 + 0.38 * Math.sin(Math.min(1, t * 1.1) * Math.PI) };
-  const hatPart: Part[] = b.hat ? [{ socket: "head", build: (k) => {
-    const g = new THREE.Group(), R = k.R, m = k.toon(b.hat!.color, 0.8);
-    if (b.hat!.kind === "bowler") { g.add(k.inked(new THREE.SphereGeometry(R * 0.82, 32, 16, 0, Math.PI * 2, 0, Math.PI / 2), m, [0, R * 0.78, 0], [1, 0.9, 1]));
-      g.add(k.inked(new THREE.CylinderGeometry(R * 1.12, R * 1.12, R * 0.06, 32), m, [0, R * 0.8, 0])); }
-    else { g.add(k.inked(new THREE.SphereGeometry(R * 1.02, 32, 16, 0, Math.PI * 2, 0, Math.PI / 2), m, [0, R * 0.62, 0], [1, 0.75, 1]));
-      const brim = new THREE.CylinderGeometry(R * 0.7, R * 0.7, R * 0.06, 24, 1, false, -Math.PI / 2, Math.PI); g.add(k.inked(brim, k.toon(shadeDefault(b.hat!.color, 0.85)), [0, R * 0.66, R * 0.68])); }
-    return g;
-  } }] : [];
-  return {
-    name: "bean", body,
-    colors: { skin: b.head, top: b.top, sleeve: ink, pants: ink, shoes: b.shoes ?? ink, hand: ink },
-    head: { ears: false, deform: (p, R) => { p.y *= 1.16; if (p.y < 0) p.x *= 1 - 0.08 * (-p.y / R); p.z *= 0.9; } },
-    face: { bounds: [-1.0, 1.0, -1.2, 1.0], draw: (g, p) => {
-      const e = p.expr ?? "neutral", lid = p.lid ?? 0, lx = (p.look ?? 0) * 0.05, ly = (p.lookY ?? 0) * 0.04;
-      g.fillStyle = g.strokeStyle = LINE; g.lineCap = "round"; g.lineWidth = 0.07;
-      for (const s of [-1, 1]) {
-        const x = s * 0.3 + lx, y = 0.05 + ly;
-        if (lid > 0.75 || e === "grin") { g.beginPath(); g.arc(x, y + (e === "grin" ? 0.06 : -0.04), 0.1, e === "grin" ? Math.PI * 1.15 : Math.PI * 0.15, e === "grin" ? Math.PI * 1.85 : Math.PI * 0.85); g.stroke(); }
-        else { g.beginPath(); g.ellipse(x, y, 0.085, 0.13 * (e === "shock" ? 1.3 : 1) * (1 - lid * 0.6), 0, 0, 7); g.fill();
-          g.fillStyle = "#ffffff"; g.beginPath(); g.arc(x - 0.025, y - 0.05, 0.025, 0, 7); g.fill(); g.fillStyle = LINE; }
-        const bk = e === "stern" || e === "smug" ? 0.06 : e === "sad" ? -0.06 : e === "shock" ? -0.08 : 0; // inner brow down (+) / up (-)
-        g.lineWidth = 0.075; g.beginPath(); g.moveTo(s * 0.12, -0.2 + bk); g.lineTo(s * 0.42, -0.24 - bk * 0.4); g.stroke(); g.lineWidth = 0.07;
-      }
-      g.beginPath();
-      if (e === "smile" || e === "grin") { g.arc(0, 0.38, 0.15, Math.PI * 0.15, Math.PI * 0.85); g.stroke(); }
-      else if (e === "sad") { g.arc(0, 0.6, 0.14, Math.PI * 1.2, Math.PI * 1.8); g.stroke(); }
-      else if (e === "shock") { g.ellipse(0, 0.5, 0.07, 0.1, 0, 0, 7); g.fill(); }
-      else if (e === "smug") { g.moveTo(-0.1, 0.5); g.quadraticCurveTo(0.08, 0.52, 0.17, 0.42); g.stroke(); }
-      else { g.moveTo(-0.09, 0.5); g.lineTo(0.09, 0.5); g.stroke(); }
-    } },
-    parts: hatPart,
-  };
-};
 
 // ---------------- ricks ----------------
 // The Ricks Clips character build, from the measured study (references/reports/characters.md, 38 head fits, 15 body
