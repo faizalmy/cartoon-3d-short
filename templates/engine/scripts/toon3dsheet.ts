@@ -1,9 +1,9 @@
-// toon3d test sheet (cartoon-3d-short skill, 2026-11-25). ?p=turn (turntable + 2D card) | ?p=poses (every preset at 3/4) | ?p=loop (48-frame sprite grid)
+// toon3d test sheet (cartoon-3d-short skill, 2026-11-25). ?p=ricks (the Ricks Clips build) | ?p=turn (turntable + 2D card) | ?p=poses (every preset at 3/4) | ?p=loop (48-frame sprite grid)
 import * as THREE from "three";
 import { Chibi, drawChibi } from "../src/videos/bank/chibi";
 import { buildCharacter, Character, Pose3, mix3 } from "../src/videos/bank/toon3d";
 import { POSES3, PoseName3, cycles3, act3 } from "../src/videos/bank/poses3d";
-import { chibiDesign, beanDesign } from "../src/videos/bank/designs3d";
+import { chibiDesign, beanDesign, ricksDesign, Ricks } from "../src/videos/bank/designs3d";
 
 const OFFICIAL: Chibi = { skin: "#f3d6bc", hair: "#1e1c26", hairStyle: "neat", iris: "#3a3440", shirt: "#f2f2ee", jacket: "#2a3450", tie: "#3a5a8a", pants: "#2a3450", shoes: "#1a1a1a", age: "adult", glasses: "square" };
 const WORKER: Chibi = { skin: "#9a6440", hair: "#1a1210", hairStyle: "messy", iris: "#4a2e1e", shirt: "#d85a3a", pants: "#3a3a48", shoes: "#5a3a2a", age: "young", hardhat: "#f2c240" };
@@ -68,6 +68,33 @@ if (p === "designs") {
   DESIGNS.forEach(([dn, make], r) => { const k = show(dn, make);
     pick.forEach((n, i) => { k.pose({ ...(POSES3[n] as Pose3), prop: n === "carry" ? "box" : undefined, expr: n === "facepalm" ? "sad" : n === "cheer" ? "grin" : n === "fallBack" ? "shock" : "neutral" });
       blob.position.set(0, 0.002, 0); shoot(28, 8, 5.4, 0.95); cell(i * CW, r * CH, i ? n : `${dn}: ${n}`); }); });
+}
+if (p === "ricks") {
+  // our own cast in the Ricks Clips build: a turntable, four people x three beats, the 12 poses
+  const CAST: [string, Ricks][] = [
+    ["clerk", { top: "#3f8f86", pants: "#3d4440", hair: { color: "#5a3b2a", style: "side" }, detail: ["collar", "buttons"], skeptic: true }],
+    ["courier", { skin: "#f5c9a0", top: "#c9473f", pants: "#34405a", hat: { color: "#2f3e66", kind: "cap" }, detail: ["belt"] }],
+    ["boss", { top: "#e2b23c", pants: "#4a3f36", build: "stout", hat: { color: "#3a3440", kind: "bowler" }, detail: ["buttons"] }],
+    ["kid", { skin: "#ecd0b6", top: "#f08a2c", pants: "#3b5b9a", build: "kid", hat: { color: "#e2453c", kind: "beanie" } }],
+  ];
+  const mk = (r: Ricks) => () => buildCharacter(ricksDesign(r));
+  const pick: PoseName3[] = ["stand", "wave", "point", "facepalm", "crossArms", "sit", "kneel", "crouch", "fallBack", "kick", "carry", "cheer"];
+  const yaws = [0, 30, 60, 90, 135, 180, 225, 270, 315, 330, 345, 20];
+  const beats: [PoseName3, string][] = [["stand", "neutral"], ["point", "stern"], ["wave", "grin"]];
+  out.width = CW * 12; out.height = CH * 3; g.fillStyle = "#c9dbe6"; g.fillRect(0, 0, out.width, out.height);
+  let k = show("r0", mk(CAST[0][1])); k.pose({ expr: "neutral" });
+  yaws.forEach((yw, i) => { blob.position.set(0, 0.002, 0); shoot(yw, 6, 5.4, 0.95); cell(i * CW, 0, i ? `${yw}°` : `ricks: ${yw}°`); });
+  CAST.forEach(([n, r], ci) => { k = show("r" + ci, mk(r));
+    beats.forEach(([pn, ex], bi) => { k.pose({ ...(POSES3[pn] as Pose3), expr: ex }); shoot(24, 6, 5.4, 0.95); cell((ci * 3 + bi) * CW, CH, `${n}: ${ex}`); }); });
+  k = show("r0", mk(CAST[0][1]));
+  pick.forEach((n, i) => { k.pose({ ...(POSES3[n] as Pose3), prop: n === "carry" ? "box" : undefined, expr: n === "facepalm" ? "sad" : n === "cheer" ? "laugh" : n === "fallBack" ? "shock" : n === "crossArms" ? "smug" : "neutral" });
+    shoot(28, 8, 5.4, 0.95); cell(i * CW, 2 * CH, n); });
+}
+if (p === "ricksdbg") { // head heights: total height / head height (head height = 2 x 0.93 R)
+  const lines = (["adult", "stout", "kid"] as const).map((b) => { const k = buildCharacter(ricksDesign({ top: "#3f8f86", build: b })); k.pose({}); k.root.updateMatrixWorld(true);
+    const box = new THREE.Box3(); k.root.traverse((o) => { if ((o as THREE.Mesh).userData?.solid) box.expandByObject(o); });
+    const HH = 2 * 0.93 * k.design.body.headR; return `${b}: height ${box.max.y.toFixed(3)} m, low ${box.min.y.toFixed(3)}, head ${HH.toFixed(3)} m, ${(box.max.y / HH).toFixed(2)} heads`; });
+  document.body.innerHTML = "<pre id=o>" + lines.join("\n") + "</pre>";
 }
 if (p === "dbg") {
   const k = ch(OFFICIAL), lines: string[] = [];

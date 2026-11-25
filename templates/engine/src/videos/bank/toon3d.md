@@ -13,6 +13,8 @@ The test sheets are built by `scripts/toon3dsheet.ts`. Each page is the file nam
 | `?p=poses` | every preset |
 | `?p=designs` | the same poses on four designs |
 | `?p=loop` | a 64-frame motion loop |
+| `?p=ricks` | the Ricks Clips build: turntable, four people, 12 poses |
+| `?p=ricksdbg` | heads-tall check for the Ricks builds |
 
 Build and screenshot the sheets from the project root (headless Chrome needs SwiftShader for WebGL; `--disable-gpu` gives a blank canvas):
 
@@ -29,9 +31,9 @@ Window sizes: `turn` is 3240x1680, `poses` is 3600x3360 and `loop` is 2880x4480.
 ```ts
 import { buildCharacter, mix3 } from "./toon3d";
 import { POSES3, cycles3, act3 } from "./poses3d";
-import { chibiDesign, beanDesign } from "./designs3d";
+import { chibiDesign, beanDesign, ricksDesign } from "./designs3d";
 
-const ch = buildCharacter(chibiDesign(OFFICIAL));   // or beanDesign({...}), or your own Design
+const ch = buildCharacter(chibiDesign(OFFICIAL));   // or beanDesign({...}), ricksDesign({ top: "#3f8f86" }), or your own Design
 scene.add(ch.root);
 // every frame (pure function of the pose):
 ch.pose({ ...POSES3.point, expr: "smug", yaw: 30, x: 1.2 });
@@ -67,9 +69,13 @@ All angles are in degrees, and the character faces +z.
 - **Props:** `prop` takes `notepad`, `phone`, `cup`, `box`, `stamp` or `sign`, or any prop the design adds.
 - **Grounding:** every pose is grounded. The lowest solid point is put on y = 0, and `y` lifts the body above that (jumps, runs). `ground: false` makes `y` an absolute offset instead.
 
+## The Ricks Clips build (standard: 3.5 heads)
+
+`ricksDesign(r)` matches the measured Ricks Clips characters (`references/reports/characters.md`). Adults stand **3.5 heads tall** (head 0.5 m, 1.75 m), `build: "stout"` is the same height and wider, and `build: "kid"` is 2.85 heads. Options: `skin`, `top`, `pants`, `shoes`, `hair: { color, style: "short" | "side" }`, `hat: { color, kind: "cap" | "beanie" | "bowler" | "hardhat" }`, `detail: ["collar", "buttons", "belt"]` and `skeptic` (the facing-side brow sits higher). Faces: `neutral` (lidded deadpan, the default), `stern`, `smug`, `smile`, `grin`, `laugh`, `sad`, `nervous` and `shock`. Check the height with `?p=ricksdbg`.
+
 ## Add a design
 
-Copy `beanDesign` or `chibiDesign` and change these:
+Copy `beanDesign`, `ricksDesign` or `chibiDesign` and change these:
 
 1. **`body`, the proportions in metres.** Checks:
    - `thigh + shin + ankleUp ≈ hipY`;
@@ -88,7 +94,7 @@ Copy `beanDesign` or `chibiDesign` and change these:
 6. **`parts`:** hair, hats and accessories, as `{ socket: "head" | "chest" | ..., build: (kit) => Object3D }`.
    - Build from `kit.inked(geometry, kit.toon(colour))`, so they get the same flat shade and ink.
    - Size them by `kit.R` (the head radius) so they fit any build.
-7. **Optional overrides:** `hands`, `shoe`, `props`, `shadeOf` (the shadow colour rule) and `ink` (the outline width).
+7. **Optional overrides:** `hands`, `shoe`, `props`, `shadeOf` (the shadow colour rule), `ink` (the outline width), `inkBias` (ink heavier on the side away from the light, 0 = even) and `soft` (a soft shade edge instead of one hard step, 0 = hard).
 
 The engine and the poses never change for a new design.
 
@@ -115,7 +121,7 @@ The engine and the poses never change for a new design.
 
 ## Status (2026-11-25)
 
-- **Built:** the engine, about 60 poses, the cycles, and three designs (chibi, tall, bean). Tested on the turn, poses, designs and loop sheets only.
+- **Built:** the engine, about 60 poses, the cycles, and four designs (chibi, tall, bean, ricks). Tested on the turn, poses, designs, loop and ricks sheets only.
 - **Not yet used in a rendered film:** the first one is the US immigrants film. Expect fixes there to come back here.
 - **Known gaps:**
   - Lying face-down needs a camera clear of the head.

@@ -24,6 +24,10 @@ Two character systems ship with it.
 |---|---|
 | ![designs](assets/designs.png) | ![poses](assets/poses.png) |
 
+The `ricksDesign` build stands 3.5 heads tall. It has a round deadpan head, a bean torso, thin ink limbs and plum ink that is heavier on the shadow side:
+
+![ricks build](assets/ricks.png)
+
 A short motion loop is in `assets/loop.mp4`.
 
 ## Install

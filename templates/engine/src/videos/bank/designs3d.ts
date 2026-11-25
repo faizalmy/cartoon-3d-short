@@ -3,6 +3,7 @@
 //   chibiDesign(c)          the immigrants film cast: head ~40 % of the height, the 2D chibi face (chibi.ts)
 //   chibiDesign(c, "tall")  the same outfit, face and hair on a 7-head adult
 //   beanDesign(b)           a bean: tall bean head, no neck, stick limbs, dot hands, ink-dot face
+//   ricksDesign(r)          the Ricks Clips build: round head, 3.5 heads tall, bean torso, thin ink limbs, lidded deadpan eyes
 // To add a design: copy one of these, change the Body numbers (check: shY + torsoTop sits under the chin, upArm +
 // foreArm reaches about the hip, thigh + shin + ankleUp ~= hipY), give it a face drawing and parts. Nothing in the
 // engine or the poses changes.
@@ -137,5 +138,140 @@ export const beanDesign = (b: Bean): Design => {
       else { g.moveTo(-0.09, 0.5); g.lineTo(0.09, 0.5); g.stroke(); }
     } },
     parts: hatPart,
+  };
+};
+
+// ---------------- ricks ----------------
+// The Ricks Clips character build, from the measured study (references/reports/characters.md, 38 head fits, 15 body
+// crops): a round head a little wider than tall (H/W 0.93, pointed crown, fuller jaw), no neck, a bean torso 0.8 head
+// widths wide, thin limbs as ink-dark strokes, ink-dot hands, ~3.5 heads tall. Plum ink heavier on the shadow side, a
+// soft lavender crescent on the face, a stronger soft gradient on clothes. Lidded deadpan eyes set close, tapered brows
+// high, a short dash mouth. No blush, no catchlights, no nose. A style, not a character: build your own cast with it.
+export type Ricks = {
+  skin?: string; top: string; pants?: string; shoes?: string; build?: "adult" | "stout" | "kid";
+  hair?: { color: string; style?: "short" | "side" };
+  hat?: { color: string; kind: "cap" | "beanie" | "bowler" | "hardhat" };
+  /** at most a few clothing marks, like the reference (it shows up to ~5 per torso) */
+  detail?: ("buttons" | "belt" | "collar")[];
+  /** facing-side brow sits higher: a skeptical regular */
+  skeptic?: boolean;
+};
+const RINK = "#241726";
+const mixHex = (a: string, b: string, t: number) => {
+  const h = (c: string) => [1, 3, 5].map((i) => parseInt(c.slice(i, i + 2), 16));
+  const [x, y] = [h(a), h(b)]; return "#" + x.map((v, i) => Math.round(v + (y[i] - v) * t).toString(16).padStart(2, "0")).join("");
+};
+const mulHex = (c: string, m: [number, number, number]) => mixHex(c, c, 0).replace(/[0-9a-f]{2}/g, (v, i) => Math.min(255, Math.round(parseInt(v, 16) * m[(i - 1) / 2])).toString(16).padStart(2, "0"));
+const ricksBody = (build: Ricks["build"]): Body => {
+  // adult: head 0.5 m tall (W 0.538), chin -> torso bottom 1.1 HH, legs 1.4 HH, total 3.5 HH = 1.75 m
+  const bean = (r0: number) => (t: number) => t < r0 ? Math.sqrt(Math.max(0, 1 - ((r0 - t) / r0) ** 2)) : (1 - 0.42 * ((t - r0) / (1 - r0)) ** 1.8) * (t < 0.9 ? 1 : Math.cos(((t - 0.9) / 0.1) * Math.PI * 0.42));
+  if (build === "kid") return { headR: 0.258, headY: 1.13, neckY: 0.85, neckR: 0, shY: 0.8, shW: 0.12, hipY: 0.51, hipW: 0.06, torsoW: 0.185, torsoD: 0.15, torsoTop: 0.13,
+    upArm: 0.15, foreArm: 0.14, thigh: 0.235, shin: 0.232, ankleUp: 0.035, armR: 0.013, legR: 0.015, handR: 0.028, footL: 0.09, torsoShape: bean(0.42) };
+  const stout = build === "stout";
+  return { headR: 0.269, headY: 1.5, neckY: 1.2, neckR: 0, shY: 1.12, shW: stout ? 0.17 : 0.15, hipY: 0.73, hipW: 0.07, torsoW: stout ? 0.245 : 0.215, torsoD: stout ? 0.2 : 0.17,
+    torsoTop: 0.18, upArm: 0.2, foreArm: 0.19, thigh: 0.35, shin: 0.348, ankleUp: 0.04, armR: 0.0135, legR: 0.0155, handR: 0.03, footL: 0.1, torsoShape: bean(stout ? 0.4 : 0.36) };
+};
+/** hair shell and low hats: base edges sit about 30 % down the head, like the reference */
+const ricksParts = (r: Ricks): Part[] => {
+  const parts: Part[] = [];
+  if (r.hair && !(r.hat && r.hat.kind !== "bowler")) parts.push({ socket: "head", build: (k) => {
+    const R = k.R, side = r.hair!.style === "side";
+    const shell = k.deform(new THREE.SphereGeometry(R * 1.05, 40, 24, 0, Math.PI * 2, 0, Math.PI * 0.62), (p) => {
+      const fz = p.z / (R * 1.05); // front: hairline above the brows (sweeps lower on one side for "side")
+      if (fz > 0) { const minY = R * (0.42 + 0.22 * fz * fz - (side ? 0.18 * Math.max(0, -p.x / R) : 0)); if (p.y < minY) p.y = minY + (p.y - minY) * 0.12; }
+      p.y *= 0.95; p.z *= 0.93;
+    });
+    const g = new THREE.Group(); g.add(k.inked(shell, k.toon(r.hair!.color, 0.72))); return g;
+  } });
+  if (r.hat) parts.push({ socket: "head", build: (k) => {
+    const R = k.R, g = new THREE.Group(), c = r.hat!.color, m = k.toon(c, 0.72), half = (rr: number) => new THREE.SphereGeometry(rr, 36, 18, 0, Math.PI * 2, 0, Math.PI / 2);
+    if (r.hat!.kind === "cap") {
+      g.add(k.inked(half(R * 1.07), m, [0, R * 0.3, -R * 0.02], [1, 0.72, 0.98]));
+      const brim = new THREE.CylinderGeometry(R * 0.72, R * 0.72, R * 0.06, 28, 1, false, -Math.PI / 2, Math.PI); brim.scale(1, 1, 1.1);
+      g.add(k.inked(brim, k.toon(shadeDefault(c, 0.85), 0.72), [0, R * 0.32, R * 0.72]));
+    } else if (r.hat!.kind === "beanie") {
+      g.add(k.inked(half(R * 1.08), m, [0, R * 0.22, -R * 0.02], [1, 0.95, 0.98]));
+      g.add(k.inked(new THREE.CylinderGeometry(R * 1.1, R * 1.1, R * 0.28, 36), k.toon(shadeDefault(c, 0.9), 0.72), [0, R * 0.32, -R * 0.02], [1, 1, 0.97]));
+    } else if (r.hat!.kind === "hardhat") {
+      g.add(k.inked(half(R * 1.12), m, [0, R * 0.3, -R * 0.02], [1, 0.86, 0.98]));
+      g.add(k.inked(new THREE.CylinderGeometry(R * 1.3, R * 1.3, R * 0.06, 36), m, [0, R * 0.3, R * 0.06], [1, 1, 0.95]));
+    } else {
+      g.add(k.inked(half(R * 0.8), m, [0, R * 0.42, 0], [1, 0.95, 1]));
+      g.add(k.inked(new THREE.CylinderGeometry(R * 1.15, R * 1.15, R * 0.06, 32), m, [0, R * 0.44, 0]));
+      g.add(k.inked(new THREE.CylinderGeometry(R * 0.81, R * 0.81, R * 0.12, 32), k.toon(mixHex(c, RINK, 0.5), 0.72), [0, R * 0.52, 0]));
+    }
+    return g;
+  } });
+  return parts;
+};
+/** the face in head radii (origin head centre, +y down). Measured layout: eyes at +-0.26 R on the centre line,
+ *  brows 0.40 R above, mouth 0.40 R below and a little toward screen right */
+const ricksFace = (r: Ricks) => (g: CanvasRenderingContext2D, p: Pose3) => {
+  const e = p.expr ?? "neutral", lid = p.lid ?? 0, lx = (p.look ?? 0) * 0.06, ly = (p.lookY ?? 0) * 0.05;
+  g.fillStyle = g.strokeStyle = RINK; g.lineCap = g.lineJoin = "round";
+  const brows: Record<string, [number, number]> = { stern: [0.07, -0.04], smug: [0, -0.03], sad: [-0.06, 0.04], nervous: [-0.06, 0.04], shock: [-0.14, -0.12], grin: [-0.06, -0.06], laugh: [-0.08, -0.08], smile: [0, -0.02] };
+  const [bi, bo] = brows[e] ?? [0, -0.02];
+  for (const s of [-1, 1]) {
+    const x = s * 0.26 + lx, y = ly;
+    if (e === "shock") { // white circles nearly touching, small pupils
+      g.lineWidth = 0.06; g.fillStyle = "#ffffff"; g.beginPath(); g.arc(s * 0.235, y - 0.02, 0.21, 0, 7); g.fill(); g.stroke();
+      g.fillStyle = RINK; g.beginPath(); g.arc(s * 0.235 + lx * 1.4, y - 0.02 + ly, 0.06, 0, 7); g.fill();
+    } else if (lid > 0.75 || e === "laugh") { // closed: dash, or a squeezed > <
+      g.lineWidth = 0.076; g.beginPath();
+      if (e === "laugh") { g.moveTo(x - s * 0.12, y - 0.08); g.lineTo(x + s * 0.06, y); g.lineTo(x - s * 0.12, y + 0.08); } else { g.moveTo(x - 0.15, y); g.lineTo(x + 0.15, y); }
+      g.stroke();
+    } else if (e === "grin") { g.lineWidth = 0.076; g.beginPath(); g.arc(x, y + 0.06, 0.15, Math.PI * 1.15, Math.PI * 1.85); g.stroke(); }
+    else if (e === "smile" || e === "nervous") { const sc = e === "nervous" ? 0.8 : 1; g.beginPath(); g.ellipse(x, y, 0.076 * sc, 0.11 * sc * (1 - lid * 0.6), 0, 0, 7); g.fill(); }
+    else { // the default deadpan: a lid line over a dark half disc
+      const open = 1 - lid * 0.7, top = y - 0.03 + (e === "sad" ? 0.03 : 0);
+      g.beginPath(); g.ellipse(x, top, 0.14, 0.12 * open, 0, 0, Math.PI); g.fill();
+      g.lineWidth = 0.076; g.beginPath(); g.moveTo(x - 0.18, top - 0.005); g.quadraticCurveTo(x, top - 0.03, x + 0.18, top - 0.005); g.stroke();
+    }
+    // tapered brow: thick inner end, thin outer end
+    const lift = r.skeptic && s > 0 ? -0.05 : 0, yi = -0.4 + bi + lift, yo = -0.42 + bo + lift, xi = s * 0.1, xo = s * 0.43;
+    const nx = -(yo - yi), ny = xo - xi, nl = Math.hypot(nx, ny), [ux, uy] = [nx / nl, ny / nl];
+    g.beginPath(); g.moveTo(xi + ux * 0.05, yi + uy * 0.05); g.lineTo(xo + ux * 0.025, yo + uy * 0.025); g.lineTo(xo - ux * 0.025, yo - uy * 0.025); g.lineTo(xi - ux * 0.05, yi - uy * 0.05); g.closePath(); g.fill();
+    g.beginPath(); g.arc(xi, yi, 0.05, 0, 7); g.arc(xo, yo, 0.025, 0, 7); g.fill();
+  }
+  const mx = 0.06, my = 0.4; g.lineWidth = 0.08; g.beginPath();
+  if (e === "grin" || e === "laugh") { // open D, white teeth band on top
+    const w = e === "laugh" ? 0.32 : 0.24, h = e === "laugh" ? 0.22 : 0.16;
+    g.moveTo(mx - w, my - 0.02); g.lineTo(mx + w, my - 0.02); g.quadraticCurveTo(mx + w, my + h * 1.3, mx, my + h * 1.3); g.quadraticCurveTo(mx - w, my + h * 1.3, mx - w, my - 0.02); g.closePath();
+    g.fillStyle = "#5a1e28"; g.fill(); g.save(); g.clip(); g.fillStyle = "#ffffff"; g.fillRect(mx - w, my - 0.02, 2 * w, 0.07);
+    if (e === "laugh") { g.fillStyle = "#e86e78"; g.beginPath(); g.ellipse(mx, my + h * 1.25, w * 0.5, h * 0.4, 0, 0, 7); g.fill(); }
+    g.restore(); g.stroke();
+  } else if (e === "shock") { g.ellipse(mx * 0.5, my + 0.12, 0.17, 0.21, 0, 0, 7); g.fillStyle = "#5a1e28"; g.fill(); g.stroke(); }
+  else if (e === "smile" || e === "smug") { g.moveTo(mx - 0.14, my - 0.01); g.quadraticCurveTo(mx, my + (e === "smug" ? 0.04 : 0.09), mx + 0.15, my - (e === "smug" ? 0.06 : 0.01)); g.stroke(); }
+  else if (e === "sad" || e === "stern") { g.arc(mx, my + 0.16, 0.13, Math.PI * 1.25, Math.PI * 1.75); g.stroke(); }
+  else if (e === "nervous") { g.moveTo(mx - 0.18, my); for (let i = 1; i <= 6; i++) g.lineTo(mx - 0.18 + i * 0.06, my + (i % 2 ? -0.03 : 0.03)); g.stroke(); }
+  else { g.moveTo(mx - 0.11, my + 0.012); g.lineTo(mx + 0.11, my - 0.012); g.stroke(); } // neutral: short tilted dash
+};
+const ricksFront = (r: Ricks) => (g: CanvasRenderingContext2D, B: Body) => {
+  const d = r.detail ?? [], W = B.torsoW; g.strokeStyle = RINK; g.lineWidth = W * 0.035; g.lineJoin = "round";
+  const chin = -(B.headY - B.headR * 0.93 - B.shY); // the collar tucks under the chin (origin = shoulder centre, +y down)
+  if (d.includes("collar")) for (const s of [-1, 1]) { g.beginPath(); g.moveTo(s * W * 0.04, chin + W * 0.2); g.lineTo(s * W * 0.5, chin - W * 0.02); g.lineTo(s * W * 0.46, chin + W * 0.3); g.closePath(); g.fillStyle = lighten(r.top, 0.7); g.fill(); g.stroke(); }
+  if (d.includes("buttons")) for (const yy of [0.3, 0.6, 0.9]) { g.beginPath(); g.arc(0, chin + W * (0.45 + yy), W * 0.05, 0, 7); g.fillStyle = lighten(r.top, 0.6); g.fill(); g.stroke(); }
+  if (d.includes("belt")) { const y = B.shY - B.hipY - 0.03; g.fillStyle = mixHex(r.pants ?? r.top, RINK, 0.6); g.fillRect(-W * 1.2, y, W * 2.4, W * 0.16); g.fillStyle = "#e8c45a"; g.fillRect(-W * 0.09, y + W * 0.01, W * 0.18, W * 0.14); }
+};
+export const ricksDesign = (r: Ricks): Design => {
+  const skin = r.skin ?? "#fbf8f4", pants = r.pants ?? "#3d4440";
+  return {
+    name: `ricks-${r.build ?? "adult"}`, body: ricksBody(r.build),
+    colors: { skin, top: r.top, sleeve: mixHex(r.top, RINK, 0.5), pants: mixHex(pants, RINK, 0.55), shoes: r.shoes ?? RINK, hand: RINK, line: RINK },
+    // face/skin (k 0.88): a faint lavender crescent; clothes: a much stronger fall-off, as measured
+    shadeOf: (hex, k) => k >= 0.85 ? mulHex(hex, [0.93, 0.9, 0.97]) : mulHex(hex, [0.64, 0.6, 0.7]),
+    soft: 0.28, inkBias: 0.45, ink: 0.003,
+    head: { ears: false, deform: (p, R) => {
+      const h = Math.hypot(p.x, p.z), th = Math.atan2(p.y, h), n = p.y > 0 ? 1.75 : 2.3;
+      const rr = (Math.abs(Math.cos(th)) ** n + Math.abs(Math.sin(th)) ** n) ** (-1 / n); // superellipse: pointed crown, full jaw
+      const wide = rr * (1 + 0.12 * (p.y / R)); // narrower toward the chin
+      p.x *= wide; p.z *= wide * 0.92; p.y *= rr * 0.93;
+    } },
+    face: { bounds: [-1.0, 1.0, -1.0, 0.95], draw: ricksFace(r) },
+    // feet: short round-capped ink strokes pointing forward (the reference draws them 0.15-0.25 head widths long)
+    shoe: (k) => { const L = k.B.footL, geo = new THREE.CapsuleGeometry(L * 0.2, L * 0.6, 6, 12); geo.rotateX(Math.PI / 2);
+      return k.inked(geo, k.toon(r.shoes ?? RINK, 0.7), [0, -0.1 * L, 0.3 * L]); },
+    torsoFront: r.detail?.length ? ricksFront(r) : undefined,
+    parts: ricksParts(r),
   };
 };

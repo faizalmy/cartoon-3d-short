@@ -80,6 +80,10 @@ export type Design = {
   props?: Record<string, PropDef>;
   /** ink width (screen fraction of distance); default 0.0026 */
   ink?: number;
+  /** ink weight toward the shadow side: width x (1 + inkBias x cos), 0 = even (default). Ricks-style ~0.45 */
+  inkBias?: number;
+  /** soft shade edge (0 = one hard step, the default); ~0.2-0.4 gives a soft crescent */
+  soft?: number;
 };
 /** a held prop: built once; placed at the screen-right hand, or between both hands when two = true */
 export type PropDef = { build: (k: Kit) => THREE.Object3D; two?: boolean; dz?: number };
@@ -92,13 +96,14 @@ const toonVS = /* glsl */ `
 varying vec3 vN; varying vec2 vUv;
 void main() { vN = normalize(mat3(modelMatrix) * normal); vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`;
 const toonFS = /* glsl */ `
-uniform vec3 uBase; uniform vec3 uShade; uniform vec3 uSun; uniform sampler2D uMap; uniform float uUseMap;
+uniform vec3 uBase; uniform vec3 uShade; uniform vec3 uSun; uniform sampler2D uMap; uniform float uUseMap; uniform float uSoft;
 varying vec3 vN; varying vec2 vUv;
 void main() {
   float l = dot(normalize(vN), uSun);
-  vec3 col = l > 0.05 ? uBase : uShade;                       // one hard step, no highlight
+  float k = uSoft > 0.0 ? smoothstep(-uSoft, uSoft, l - 0.05) : step(0.05, l); // one hard step (or a soft edge), no highlight
+  vec3 col = mix(uShade, uBase, k);
   float a = 1.0;
-  if (uUseMap > 0.5) { vec4 t = texture2D(uMap, vUv); a = t.a; col = (l > 0.05 || uUseMap > 1.5) ? t.rgb : t.rgb * (uShade / max(uBase, vec3(0.02))); }
+  if (uUseMap > 0.5) { vec4 t = texture2D(uMap, vUv); a = t.a; col = uUseMap > 1.5 ? t.rgb : mix(t.rgb * (uShade / max(uBase, vec3(0.02))), t.rgb, k); }
   if (a < 0.02) discard;
   gl_FragColor = vec4(col, a);
   #include <colorspace_fragment>
@@ -109,28 +114,30 @@ const toHex = (r: number, g: number, b: number) => "#" + [r, g, b].map((v) => Ma
 export const shadeDefault = (c: string, k = 0.78) => { const [r, g, b] = hex2(c); return toHex(r * k, g * k * 0.97, b * k * 1.06 + 6); };
 export const lighten = (c: string, k = 0.35) => { const [r, g, b] = hex2(c); return toHex(r + (255 - r) * k, g + (255 - g) * k, b + (255 - b) * k); };
 const mats = new Map<string, THREE.Material>();
-const toonMat = (hex: string, shade: string) => {
-  const key = hex + shade; let m = mats.get(key);
+const toonMat = (hex: string, shade: string, soft = 0) => {
+  const key = hex + shade + soft; let m = mats.get(key);
   if (!m) {
     m = new THREE.ShaderMaterial({ vertexShader: toonVS, fragmentShader: toonFS,
-      uniforms: { uBase: { value: new THREE.Color(hex) }, uShade: { value: new THREE.Color(shade) }, uSun: sunU, uMap: { value: null }, uUseMap: { value: 0 } } });
+      uniforms: { uBase: { value: new THREE.Color(hex) }, uShade: { value: new THREE.Color(shade) }, uSun: sunU, uMap: { value: null }, uUseMap: { value: 0 }, uSoft: { value: soft } } });
     mats.set(key, m);
   }
   return m;
 };
 /** a drawn decal over a toon surface of colour `under`; shaded = false keeps the drawing's own colours (faces) */
-const decalMat = (tex: THREE.Texture, under: string, shade: string, shaded: boolean) => new THREE.ShaderMaterial({ vertexShader: toonVS, fragmentShader: toonFS, transparent: true,
+const decalMat = (tex: THREE.Texture, under: string, shade: string, shaded: boolean, soft = 0) => new THREE.ShaderMaterial({ vertexShader: toonVS, fragmentShader: toonFS, transparent: true,
   polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2,
-  uniforms: { uBase: { value: new THREE.Color(under) }, uShade: { value: new THREE.Color(shade) }, uSun: sunU, uMap: { value: tex }, uUseMap: { value: shaded ? 1 : 2 } } });
+  uniforms: { uBase: { value: new THREE.Color(under) }, uShade: { value: new THREE.Color(shade) }, uSun: sunU, uMap: { value: tex }, uUseMap: { value: shaded ? 1 : 2 }, uSoft: { value: soft } } });
 /** ink outline: back faces pushed out along the normal by a constant on-screen width */
 const hullMats = new Map<string, THREE.ShaderMaterial>();
-const hullMat = (col: string, w: number) => {
-  const key = col + w; let m = hullMats.get(key);
+const hullMat = (col: string, w: number, bias = 0) => {
+  const key = col + w + "|" + bias; let m = hullMats.get(key);
   if (!m) {
-    m = new THREE.ShaderMaterial({ side: THREE.BackSide, uniforms: { uW: { value: w }, uCol: { value: new THREE.Color(col) } },
-      vertexShader: /* glsl */ `uniform float uW;
+    m = new THREE.ShaderMaterial({ side: THREE.BackSide, uniforms: { uW: { value: w }, uCol: { value: new THREE.Color(col) }, uBias: { value: bias }, uSun: sunU },
+      vertexShader: /* glsl */ `uniform float uW; uniform float uBias; uniform vec3 uSun;
         void main() { vec4 mv = modelViewMatrix * vec4(position, 1.0); vec3 n = normalize(normalMatrix * normal);
-          mv.xyz += n * uW * max(-mv.z, 0.5); gl_Position = projectionMatrix * mv; }`,
+          vec2 away = -normalize((viewMatrix * vec4(uSun, 0.0)).xy + vec2(1e-4)); // thick on the side away from the light
+          float f = 1.0 + uBias * dot(normalize(n.xy + vec2(1e-4)), away);
+          mv.xyz += n * uW * f * max(-mv.z, 0.5); gl_Position = projectionMatrix * mv; }`,
       fragmentShader: /* glsl */ `uniform vec3 uCol; void main() { gl_FragColor = vec4(uCol, 1.0);
       #include <colorspace_fragment>
       }` });
@@ -239,11 +246,11 @@ export const PROPS: Record<string, PropDef> = {
 
 // ---------------- the builder ----------------
 export const buildCharacter = (D: Design): Character => {
-  const B = D.body, R = B.headR, line = D.colors.line ?? "#2a2230", shadeOf = D.shadeOf ?? shadeDefault, inkW = D.ink ?? 0.0026;
-  const toon = (hex: string, k = 0.78) => toonMat(hex, shadeOf(hex, k));
+  const B = D.body, R = B.headR, line = D.colors.line ?? "#2a2230", shadeOf = D.shadeOf ?? shadeDefault, inkW = D.ink ?? 0.0026, soft = D.soft ?? 0, bias = D.inkBias ?? 0;
+  const toon = (hex: string, k = 0.78) => toonMat(hex, shadeOf(hex, k), soft);
   const inked = (geo: THREE.BufferGeometry, mat: THREE.Material, pos?: V3, scl?: V3, ink = true) => {
     const g = new THREE.Group(), m = new THREE.Mesh(geo, mat); m.userData.solid = true;
-    g.add(m); if (ink) g.add(new THREE.Mesh(geo, hullMat(line, inkW)));
+    g.add(m); if (ink) g.add(new THREE.Mesh(geo, hullMat(line, inkW, bias)));
     if (pos) g.position.set(...pos); if (scl) g.scale.set(...scl);
     return g;
   };
@@ -265,7 +272,7 @@ export const buildCharacter = (D: Design): Character => {
     const g = c.getContext("2d")!, k = c.width / (2 * B.torsoW);
     g.setTransform(k, 0, 0, k, c.width / 2, (tTop - (B.shY - B.hipY)) * k); D.torsoFront(g, B);
     const tex = new THREE.CanvasTexture(c); tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = 4;
-    chest.add(new THREE.Mesh(frontPatch(torsoGeo, -B.torsoW, B.torsoW, tBot, tTop, 0.05), decalMat(tex, D.colors.top, shadeOf(D.colors.top, 0.78), true)));
+    chest.add(new THREE.Mesh(frontPatch(torsoGeo, -B.torsoW, B.torsoW, tBot, tTop, 0.05), decalMat(tex, D.colors.top, shadeOf(D.colors.top, 0.78), true, soft)));
   }
   // ---- neck + head (pivot at the neck) ----
   const neck = new THREE.Group(); neck.position.y = B.neckY - B.hipY; chest.add(neck);
