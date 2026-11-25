@@ -67,7 +67,7 @@ User rules that apply:
   generic"):** real 3D models that read as 2D, with flat fill, one hard shadow step, an ink hull outline and a face drawn on the head.
   - **They turn to any angle** and can lie down, sit, kneel, fall and act from any camera.
   - **Engine:** `templates/engine/src/videos/bank/toon3d.ts`. Poses: `poses3d.ts` (about 60 presets plus cycles: walk, run, jump, wave, talk; `act3` keyed actions).
-  - **Designs:** `designs3d.ts` has chibi (`chibi.ts` face), tall adult, bean and **ricks** (`ricksDesign`). Any design is data only.
+  - **Designs:** `designs3d.ts` has chibi (`chibi.ts` face), tall adult, bean, **ricks** (`ricksDesign`) and **sticker** (`stickerDesign`). Any design is data only.
   - **Ricks Clips build (`ricksDesign`, 2026-11-25, Faizal: "make Ricks Clips characters run about 3.5 heads tall as standard"):**
     built from the measured study (`references/reports/characters.md`). **Standard: adults 3.5 heads tall** (head 0.5 m,
     1.75 m standing; measured 3.52 on the `?p=ricksdbg` page); stout adults the same height with a wider torso; kids 2.85
@@ -77,6 +77,13 @@ User rules that apply:
     shadow side (`inkBias`), a soft lavender crescent on faces and a stronger soft fall-off on clothes (`soft`). Hair
     shells and low hats (cap, beanie, bowler, hard hat), up to a few clothing marks (collar, buttons, belt). Sheet:
     `?p=ricks`. Any new 3D character meant to match Ricks Clips uses this build unless asked otherwise.
+  - **Sticker chibi build (`stickerDesign`, 2026-11-25, Faizal loves the @spirited_smile character style):** about 2.5
+    heads to the hair top, a wide soft-square head (full cheeks, small round chin), big eyes set low and wide (heavy upper
+    lash with a flick, coloured iris with a dark top band, two highlights, no lower line), big flat blush ovals with red
+    ticks, no nose, a tiny red mouth that opens huge, hair cut into a few broad bang points with one signature piece (a
+    curl, buns or spikes) and accent tips, heavy dark-violet ink #1d062e, near-flat fills. Study:
+    `~/Social/reports/research/2026-11-25-spirited-smile-style.md`. Sheet: `?p=sticker`. Our characters only: never
+    their OCs (the plum head cover with pink tails and a spiral curl, the peach ponytail girl, the red-haired boy in a tie).
   - **How-to:** `toon3d.md` covers use, adding a design, mounting in a film, and what card tools do not apply. Test sheet: `scripts/toon3dsheet.ts`.
   - **Pose source:** `~/Social/reports/research/2026-11-25-ricksclips-poses.md`. Ricks Clips itself uses flat cards that face the camera with drawn 3/4 heads.
   - **When to use:** on request. The first film is the US immigrants story (chibi cast). The bean cards (`toon.ts`, crew) stay the default until he says otherwise.

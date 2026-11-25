@@ -3,7 +3,7 @@ import * as THREE from "three";
 import { Chibi, drawChibi } from "../src/videos/bank/chibi";
 import { buildCharacter, Character, Pose3, mix3 } from "../src/videos/bank/toon3d";
 import { POSES3, PoseName3, cycles3, act3 } from "../src/videos/bank/poses3d";
-import { chibiDesign, beanDesign, ricksDesign, Ricks } from "../src/videos/bank/designs3d";
+import { chibiDesign, beanDesign, ricksDesign, Ricks, stickerDesign, Sticker } from "../src/videos/bank/designs3d";
 
 const OFFICIAL: Chibi = { skin: "#f3d6bc", hair: "#1e1c26", hairStyle: "neat", iris: "#3a3440", shirt: "#f2f2ee", jacket: "#2a3450", tie: "#3a5a8a", pants: "#2a3450", shoes: "#1a1a1a", age: "adult", glasses: "square" };
 const WORKER: Chibi = { skin: "#9a6440", hair: "#1a1210", hairStyle: "messy", iris: "#4a2e1e", shirt: "#d85a3a", pants: "#3a3a48", shoes: "#5a3a2a", age: "young", hardhat: "#f2c240" };
@@ -89,6 +89,30 @@ if (p === "ricks") {
   k = show("r0", mk(CAST[0][1]));
   pick.forEach((n, i) => { k.pose({ ...(POSES3[n] as Pose3), prop: n === "carry" ? "box" : undefined, expr: n === "facepalm" ? "sad" : n === "cheer" ? "laugh" : n === "fallBack" ? "shock" : n === "crossArms" ? "smug" : "neutral" });
     shoot(28, 8, 5.4, 0.95); cell(i * CW, 2 * CH, n); });
+}
+if (p === "sticker") {
+  // our own cast in the sticker-chibi build: a turntable, three people x three beats, a face row, the 12 poses
+  const CAST: [string, Sticker][] = [
+    ["june", { hair: "#7a4630", tips: "#f08a6a", eye: "#4f9a5e", top: "#e8b84a", accent: "#c75b3a", pants: "#4a4a6a", style: "bob", curl: true }],
+    ["pip", { hair: "#2e2a4a", tips: "#7fd6c2", eye: "#3f9c9a", top: "#a98fd6", accent: "#7fd6c2", pants: "#4a4466", style: "spiky" }],
+    ["olive", { skin: "#f3dccb", hair: "#d99a4e", tips: "#f2d27a", eye: "#c9762e", top: "#8fb59a", accent: "#f2d27a", pants: "#5a5248", style: "buns" }],
+  ];
+  const mk = (s: Sticker) => () => buildCharacter(stickerDesign(s));
+  const pick: PoseName3[] = ["stand", "wave", "point", "facepalm", "crossArms", "sit", "kneel", "crouch", "fallBack", "kick", "carry", "cheer"];
+  const yaws = [0, 30, 60, 90, 135, 180, 225, 270, 315, 330, 345, 20];
+  const beats: [PoseName3, string][] = [["stand", "neutral"], ["point", "smug"], ["cheer", "laugh"]];
+  const faces = ["neutral", "smile", "grin", "laugh", "smug", "stern", "sad", "nervous", "shock"];
+  out.width = CW * 12; out.height = CH * 4; g.fillStyle = "#c9dbe6"; g.fillRect(0, 0, out.width, out.height);
+  let k = show("s0", mk(CAST[0][1])); k.pose({ expr: "neutral" });
+  yaws.forEach((yw, i) => { blob.position.set(0, 0.002, 0); shoot(yw, 6, 5.0, 0.85); cell(i * CW, 0, i ? `${yw}°` : `sticker: ${yw}°`); });
+  CAST.forEach(([n, s], ci) => { k = show("s" + ci, mk(s));
+    beats.forEach(([pn, ex], bi) => { k.pose({ ...(POSES3[pn] as Pose3), expr: ex }); shoot(24, 6, 5.0, 0.85); cell((ci * 3 + bi) * CW, CH, `${n}: ${ex}`); }); });
+  k = show("s0", mk(CAST[0][1]));
+  faces.forEach((ex, i) => { k.pose({ expr: ex, turn: i % 2 ? 12 : -8 }); shoot(i % 3 === 2 ? 25 : 8, 4, 2.2, 1.32); cell(i * CW, 2 * CH, ex); });
+  k = show("s1", mk(CAST[1][1])); ["neutral", "grin", "shock"].forEach((ex, i) => { k.pose({ expr: ex }); shoot(-20, 4, 2.2, 1.32); cell((9 + i) * CW, 2 * CH, `pip: ${ex}`); });
+  k = show("s0", mk(CAST[0][1]));
+  pick.forEach((n, i) => { k.pose({ ...(POSES3[n] as Pose3), prop: n === "carry" ? "box" : undefined, expr: n === "facepalm" ? "sad" : n === "cheer" ? "laugh" : n === "fallBack" ? "shock" : n === "crossArms" ? "smug" : "neutral" });
+    shoot(28, 8, 5.0, 0.85); cell(i * CW, 3 * CH, n); });
 }
 if (p === "ricksdbg") { // head heights: total height / head height (head height = 2 x 0.93 R)
   const lines = (["adult", "stout", "kid"] as const).map((b) => { const k = buildCharacter(ricksDesign({ top: "#3f8f86", build: b })); k.pose({}); k.root.updateMatrixWorld(true);

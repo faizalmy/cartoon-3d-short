@@ -15,6 +15,7 @@ The test sheets are built by `scripts/toon3dsheet.ts`. Each page is the file nam
 | `?p=loop` | a 64-frame motion loop |
 | `?p=ricks` | the Ricks Clips build: turntable, four people, 12 poses |
 | `?p=ricksdbg` | heads-tall check for the Ricks builds |
+| `?p=sticker` | the sticker-chibi build: turntable, three people, a face row, 12 poses |
 
 Build and screenshot the sheets from the project root (headless Chrome needs SwiftShader for WebGL; `--disable-gpu` gives a blank canvas):
 
@@ -73,6 +74,10 @@ All angles are in degrees, and the character faces +z.
 
 `ricksDesign(r)` matches the measured Ricks Clips characters (`references/reports/characters.md`). Adults stand **3.5 heads tall** (head 0.5 m, 1.75 m), `build: "stout"` is the same height and wider, and `build: "kid"` is 2.85 heads. Options: `skin`, `top`, `pants`, `shoes`, `hair: { color, style: "short" | "side" }`, `hat: { color, kind: "cap" | "beanie" | "bowler" | "hardhat" }`, `detail: ["collar", "buttons", "belt"]` and `skeptic` (the facing-side brow sits higher). Faces: `neutral` (lidded deadpan, the default), `stern`, `smug`, `smile`, `grin`, `laugh`, `sad`, `nervous` and `shock`. Check the height with `?p=ricksdbg`.
 
+## The sticker-chibi build
+
+`stickerDesign(s)` is a 2.5-head sticker chibi: a wide soft-square head, big eyes set low with a heavy lash flick, flat blush with red ticks, a tiny red mouth that opens huge and a heavy dark-violet line. Options: `hair`, `tips` (accent ends), `eye` (iris colour), `top`, `accent` (the scarf V), `pants`, `shoes`, `skin`, `style: "bob" | "spiky" | "buns"` and `curl` (a curl antenna). Faces: `neutral`, `smile`, `grin`, `laugh`, `smug` (":3"), `stern`, `sad`, `nervous` and `shock`.
+
 ## Add a design
 
 Copy `beanDesign`, `ricksDesign` or `chibiDesign` and change these:
@@ -121,7 +126,7 @@ The engine and the poses never change for a new design.
 
 ## Status (2026-11-25)
 
-- **Built:** the engine, about 60 poses, the cycles, and four designs (chibi, tall, bean, ricks). Tested on the turn, poses, designs, loop and ricks sheets only.
+- **Built:** the engine, about 60 poses, the cycles, and five designs (chibi, tall, bean, ricks, sticker). Tested on the turn, poses, designs, loop, ricks and sticker sheets only.
 - **Not yet used in a rendered film:** the first one is the US immigrants film. Expect fixes there to come back here.
 - **Known gaps:**
   - Lying face-down needs a camera clear of the head.

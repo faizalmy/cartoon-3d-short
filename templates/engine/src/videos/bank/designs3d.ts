@@ -4,6 +4,7 @@
 //   chibiDesign(c, "tall")  the same outfit, face and hair on a 7-head adult
 //   beanDesign(b)           a bean: tall bean head, no neck, stick limbs, dot hands, ink-dot face
 //   ricksDesign(r)          the Ricks Clips build: round head, 3.5 heads tall, bean torso, thin ink limbs, lidded deadpan eyes
+//   stickerDesign(s)        sticker chibi: 2.5 heads, wide soft-square head, big lashed eyes set low, flat blush, heavy violet ink
 // To add a design: copy one of these, change the Body numbers (check: shY + torsoTop sits under the chin, upArm +
 // foreArm reaches about the hip, thigh + shin + ankleUp ~= hipY), give it a face drawing and parts. Nothing in the
 // engine or the poses changes.
@@ -273,5 +274,132 @@ export const ricksDesign = (r: Ricks): Design => {
       return k.inked(geo, k.toon(r.shoes ?? RINK, 0.7), [0, -0.1 * L, 0.3 * L]); },
     torsoFront: r.detail?.length ? ricksFront(r) : undefined,
     parts: ricksParts(r),
+  };
+};
+
+// ---------------- sticker ----------------
+// A sticker-chibi build, from a private style study of hand-drawn sticker chibis (reports/research 2026-11-25): about
+// 2.5 heads to the hair top, a wide soft-square head with full cheeks and a small round chin, big eyes set LOW and wide
+// (heavy upper lash with a flick, coloured iris, two highlights, no lower line), big flat blush ovals with red ticks,
+// no nose, a tiny red mouth that opens huge, broad hair wedges with one signature piece (a curl, buns or spikes) and
+// accent tips, a heavy dark-violet line and near-flat fills. Characters are our own: a style, not a cast.
+export type Sticker = {
+  skin?: string; hair: string; tips?: string; eye: string; top: string; accent?: string; pants: string; shoes?: string;
+  style: "bob" | "spiky" | "buns"; curl?: boolean;
+};
+const SINK = "#1d062e";
+const stickerBody: Body = { headR: 0.33, headY: 1.35, neckY: 1.03, neckR: 0.03, shY: 0.98, shW: 0.16, hipY: 0.63, hipW: 0.075, torsoW: 0.17, torsoD: 0.13,
+  torsoTop: 0.04, upArm: 0.18, foreArm: 0.17, thigh: 0.28, shin: 0.28, ankleUp: 0.07, armR: 0.05, legR: 0.055, handR: 0.05, footL: 0.12,
+  torsoShape: (t) => (1.06 - 0.12 * t) * (t < 0.82 ? 1 : Math.cos(((t - 0.82) / 0.18) * Math.PI * 0.4)) }; // a soft sweater, a little wider at the hem
+const stickerHair = (s: Sticker): Part => ({ socket: "head", build: (k) => {
+  const R = k.R, g = new THREE.Group(), hm = k.toon(s.hair, 0.8), tip = s.tips ? k.toon(s.tips, 0.8) : hm;
+  const long = s.style === "bob";
+  // the shell: covers crown, sides and back; the face opening sits under a forehead line
+  const shell = k.deform(new THREE.SphereGeometry(R * 1.08, 48, 30, 0, Math.PI * 2, 0, Math.PI * (long ? 0.72 : 0.58)), (p) => {
+    const fz = p.z / (R * 1.08), ax = Math.abs(p.x) / R;
+    if (fz > 0.2) { // the hairline is cut into broad bang points (a few wide locks, never many thin ones)
+      const per = s.style === "spiky" ? 0.34 : 0.46, ph = Math.atan2(p.x, p.z) / per + 0.5, f = Math.abs(ph - Math.floor(ph) - 0.5) * 2; // 0 at a lock tip, 1 between
+      const minY = R * (0.2 + 0.3 * ax * ax + 0.24 * f ** 1.5); if (p.y < minY) p.y = minY + (p.y - minY) * 0.1; }
+    p.x *= 1.06; p.z *= 0.92;
+  });
+  g.add(k.inked(shell, hm));
+  if (long) for (const sd of [-1, 1]) { // bob side curtains down past the cheeks, ends in the accent colour
+    const c = new THREE.CapsuleGeometry(R * 0.26, R * 0.75, 6, 16); c.scale(1, 1, 0.55);
+    const b = k.inked(c, hm, [sd * R * 0.98, -R * 0.12, R * 0.05]); b.rotation.z = sd * 0.1; g.add(b);
+    g.add(k.inked(new THREE.SphereGeometry(R * 0.27, 20, 12), tip, [sd * R * 1.0, -R * 0.56, R * 0.05], [1, 0.7, 0.58]));
+  }
+  if (s.style === "spiky") for (const [x, y, z, rz, rx] of [[-0.55, 0.85, -0.1, 0.7, 0], [0, 1.05, -0.15, 0, -0.2], [0.55, 0.85, -0.1, -0.7, 0], [-0.3, 0.6, -0.75, 0.35, -0.9], [0.3, 0.6, -0.75, -0.35, -0.9]]) {
+    const sp = new THREE.ConeGeometry(R * 0.22, R * 0.7, 4, 1); sp.scale(1, 1, 0.55);
+    const b = k.inked(sp, hm, [x * R, y * R, z * R]); b.rotation.set(rx, 0, rz); g.add(b);
+    if (s.tips) { const tp = new THREE.ConeGeometry(R * 0.11, R * 0.3, 4, 1); tp.scale(1, 1, 0.55); const c = k.inked(tp, tip, [0, R * 0.22, 0]); b.add(c); }
+  }
+  if (s.style === "buns") for (const sd of [-1, 1]) {
+    g.add(k.inked(new THREE.SphereGeometry(R * 0.36, 24, 16), hm, [sd * R * 0.72, R * 0.78, -R * 0.15]));
+    if (s.tips) { const ring = k.inked(new THREE.TorusGeometry(R * 0.3, R * 0.06, 8, 24), tip, [sd * R * 0.66, R * 0.62, -R * 0.12]); ring.rotation.set(Math.PI / 2 - 0.3, 0, sd * 0.5); g.add(ring); }
+  }
+  if (s.curl) { // the signature curl antenna: a stem up from the crown, then a shrinking loop
+    const pts: THREE.Vector3[] = [new THREE.Vector3(0, R * 1.0, -R * 0.05), new THREE.Vector3(R * 0.04, R * 1.25, -R * 0.05)];
+    for (let i = 0; i <= 16; i++) { const a = Math.PI + (i / 16) * Math.PI * 1.7, r0 = R * (0.2 - 0.1 * (i / 16)); pts.push(new THREE.Vector3(R * 0.22 + Math.cos(a) * r0 * -1, R * 1.42 + Math.sin(a) * r0, -R * 0.05)); }
+    g.add(k.inked(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), 64, R * 0.04, 8, false), tip));
+  }
+  return g;
+} });
+/** the face in head radii (origin head centre, +y down): eyes low and wide, blush outside them, a tiny red mouth */
+const stickerFace = (s: Sticker) => (g: CanvasRenderingContext2D, p: Pose3) => {
+  const e = p.expr ?? "neutral", lid = p.lid ?? 0, lx = (p.look ?? 0) * 0.04, ly = (p.lookY ?? 0) * 0.03;
+  g.lineCap = g.lineJoin = "round";
+  // blush first, under everything: big flat ovals and three red ticks
+  for (const sd of [-1, 1]) {
+    g.fillStyle = "#eeacb9"; g.beginPath(); g.ellipse(sd * 0.5, 0.36, 0.2, 0.13, 0, 0, 7); g.fill();
+    g.strokeStyle = "#d9475e"; g.lineWidth = 0.022; for (const d of [-0.07, 0, 0.07]) { g.beginPath(); g.moveTo(sd * 0.5 + d + 0.025, 0.33); g.lineTo(sd * 0.5 + d - 0.015, 0.39); g.stroke(); }
+  }
+  g.strokeStyle = g.fillStyle = SINK;
+  const brow: Record<string, number> = { stern: 0.07, smug: 0.02, sad: -0.07, nervous: -0.07, shock: -0.1, grin: -0.04, laugh: -0.05 };
+  for (const sd of [-1, 1]) {
+    const x = sd * 0.38, y = 0.12;
+    g.lineWidth = 0.065;
+    if (e === "grin" || (e === "smile" && lid > 0.5)) { g.beginPath(); g.arc(x, y + 0.08, 0.15, Math.PI * 1.12, Math.PI * 1.88); g.stroke(); }
+    else if (e === "laugh") { g.beginPath(); g.moveTo(x - sd * 0.15, y - 0.11); g.lineTo(x + sd * 0.07, y); g.lineTo(x - sd * 0.15, y + 0.11); g.stroke(); }
+    else if (lid > 0.8) { g.beginPath(); g.moveTo(x - 0.17, y + 0.02); g.quadraticCurveTo(x, y + 0.08, x + 0.17, y + 0.02); g.stroke(); }
+    else if (e === "shock") { g.fillStyle = "#ffffff"; g.beginPath(); g.ellipse(x, y - 0.02, 0.2, 0.26, 0, 0, 7); g.fill(); g.lineWidth = 0.05; g.stroke();
+      g.fillStyle = SINK; g.beginPath(); g.arc(x + lx, y + ly, 0.045, 0, 7); g.fill(); }
+    else { // the big eye: white, coloured iris with a dark top band, pupil, two highlights, heavy upper lash with a flick
+      const half = e === "smug" || e === "stern" ? 0.45 : e === "sad" ? 0.3 : 0, open = Math.max(half, lid);
+      g.save(); g.beginPath(); g.ellipse(x, y, 0.19, 0.21, 0, 0, 7); g.clip();
+      g.fillStyle = "#ffffff"; g.fillRect(x - 0.3, y - 0.3, 0.6, 0.6);
+      const ix = x + lx, iy = y + 0.03 + ly;
+      g.fillStyle = s.eye; g.beginPath(); g.ellipse(ix, iy, 0.15, 0.18, 0, 0, 7); g.fill();
+      g.fillStyle = mixHex(s.eye, SINK, 0.45); g.beginPath(); g.ellipse(ix, iy - 0.12, 0.16, 0.12, 0, 0, 7); g.fill();
+      g.fillStyle = mixHex(s.eye, SINK, 0.75); g.beginPath(); g.ellipse(ix, iy + 0.01, 0.06, 0.08, 0, 0, 7); g.fill();
+      g.fillStyle = "#ffffff"; g.beginPath(); g.arc(ix - 0.05, iy - 0.06, 0.055, 0, 7); g.fill(); g.beginPath(); g.arc(ix + 0.06, iy + 0.07, 0.022, 0, 7); g.fill();
+      if (open > 0) { g.fillStyle = s.skin ?? "#f7e8e1"; g.fillRect(x - 0.3, y - 0.3, 0.6, 0.09 + 0.42 * open); } // the lid comes down from the top
+      g.restore();
+      const top = y - 0.21 + 0.42 * open;
+      g.lineWidth = 0.065; g.beginPath();
+      if (open > 0) { g.moveTo(x - 0.2, top); g.quadraticCurveTo(x, top - 0.03, x + 0.2, top); } else g.ellipse(x, y, 0.19, 0.21, 0, Math.PI * 1.08, Math.PI * 1.94);
+      g.stroke();
+      g.beginPath(); g.moveTo(x + sd * 0.17, top + (open > 0 ? 0 : 0.06)); g.lineTo(x + sd * 0.27, top - 0.05); g.lineTo(x + sd * 0.15, top + (open > 0 ? 0.03 : 0.1)); g.closePath(); g.fill();
+    }
+    const b = brow[e] ?? 0; g.lineWidth = 0.035; g.beginPath(); // thin short brows, high (they may hide under the bangs)
+    g.moveTo(sd * 0.27, -0.24 + b); g.quadraticCurveTo(sd * 0.36, -0.29 + b * 0.3, sd * 0.45, -0.27 - b * 0.4); g.stroke();
+  }
+  const mx = 0, my = 0.42, red = "#c23b4e";
+  if (e === "grin" || e === "laugh" || e === "shock") { // the mouth opens huge
+    const w = e === "laugh" ? 0.2 : e === "shock" ? 0.12 : 0.17, h = e === "shock" ? 0.26 : e === "laugh" ? 0.3 : 0.22;
+    g.beginPath(); if (e === "shock") g.ellipse(mx, my + 0.12, w, h * 0.55, 0, 0, 7);
+    else { g.moveTo(mx - w, my); g.lineTo(mx + w, my); g.quadraticCurveTo(mx + w, my + h, mx, my + h); g.quadraticCurveTo(mx - w, my + h, mx - w, my); g.closePath(); }
+    g.fillStyle = "#6e1f33"; g.fill(); g.save(); g.clip(); g.fillStyle = "#df5e96"; g.beginPath(); g.ellipse(mx, my + h * 0.95, w * 0.65, h * 0.4, 0, 0, 7); g.fill(); g.restore();
+    g.lineWidth = 0.035; g.strokeStyle = SINK; g.stroke();
+  } else {
+    g.strokeStyle = red; g.lineWidth = 0.032; g.beginPath();
+    if (e === "smile") g.arc(mx, my - 0.06, 0.08, Math.PI * 0.2, Math.PI * 0.8);
+    else if (e === "smug") { for (const sd of [-1, 1]) { g.moveTo(mx, my); g.arc(mx + sd * 0.04, my, 0.04, Math.PI, 0, sd < 0); } } // ":3"
+    else if (e === "sad" || e === "nervous") { g.moveTo(mx - 0.07, my + 0.02); g.quadraticCurveTo(mx - 0.03, my - 0.02, mx, my + 0.01); g.quadraticCurveTo(mx + 0.03, my + 0.04, mx + 0.07, my); }
+    else if (e === "stern") g.arc(mx, my + 0.07, 0.06, Math.PI * 1.25, Math.PI * 1.75);
+    else { g.moveTo(mx - 0.04, my); g.lineTo(mx + 0.04, my); }
+    g.stroke();
+  }
+};
+export const stickerDesign = (s: Sticker): Design => {
+  const skin = s.skin ?? "#f7e8e1", accent = s.accent ?? s.tips ?? s.hair;
+  return {
+    name: `sticker-${s.style}`, body: stickerBody,
+    colors: { skin, top: s.top, pants: s.pants, shoes: s.shoes ?? mixHex(s.pants, SINK, 0.5), line: SINK },
+    // near-flat: skin barely shades; cloth and hair take one gentle violet step
+    shadeOf: (hex, k) => k >= 0.85 ? mulHex(hex, [0.98, 0.95, 0.97]) : mulHex(hex, [0.84, 0.78, 0.88]),
+    ink: 0.0042, inkBias: 0.2,
+    head: { ears: false, deform: (p, R) => {
+      p.x *= 1.05;
+      if (p.y < 0) { const k = -p.y / R; p.x *= 1 - 0.22 * k ** 2.2; p.y *= 0.96; } // full cheeks, small round chin
+      p.z *= 0.88;
+    } },
+    face: { draw: stickerFace(s) },
+    torsoFront: (g, B) => { // a scarf V in the accent colour, a thin belt line
+      g.strokeStyle = SINK; g.lineWidth = 0.008; g.lineJoin = "round"; const W = B.torsoW;
+      g.beginPath(); g.moveTo(-W * 0.75, -0.03); g.lineTo(0, W * 0.75); g.lineTo(W * 0.75, -0.03); g.lineTo(W * 0.4, -0.03); g.lineTo(0, W * 0.35); g.lineTo(-W * 0.4, -0.03); g.closePath();
+      g.fillStyle = accent; g.fill(); g.stroke();
+      const y = B.shY - B.hipY - 0.02; g.beginPath(); g.moveTo(-W * 1.2, y); g.lineTo(W * 1.2, y); g.lineWidth = 0.012; g.stroke();
+    },
+    parts: [stickerHair(s)],
   };
 };
