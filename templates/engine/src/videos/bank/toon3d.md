@@ -15,6 +15,7 @@ The test sheets are built by `scripts/toon3dsheet.ts`. Each page is the file nam
 | `?p=loop` | a 64-frame motion loop |
 | `?p=ricks` | the Ricks Clips build: turntable, four people, 12 poses |
 | `?p=ricksdbg` | heads-tall check for the Ricks builds |
+| `?p=faces` | the face engine: 24 emotions on two styles, a blend strip, talk over an emotion, film-size faces |
 | `?p=sticker` | the sticker-chibi build: turntable, three people, a face row, 12 poses |
 
 Build and screenshot the sheets from the project root (headless Chrome needs SwiftShader for WebGL; `--disable-gpu` gives a blank canvas):
@@ -69,6 +70,28 @@ All angles are in degrees, and the character faces +z.
 - **Face:** `expr`, `lid`, `look` and `lookY` are passed to the design's face drawing.
 - **Props:** `prop` takes `notepad`, `phone`, `cup`, `box`, `stamp` or `sign`, or any prop the design adds.
 - **Grounding:** every pose is grounded. The lowest solid point is put on y = 0, and `y` lifts the body above that (jumps, runs). `ground: false` makes `y` an absolute offset instead.
+
+## The face engine (`face3d.ts`)
+
+Faces are one numeric state, drawn by a per-design style, so emotions blend and stay consistent across designs.
+
+- **Emotions by name:** `expr` takes any name in `EMOTIONS`. These are the card kit's 45 (`toon.ts`: neutral, stern, grin, laugh, panic, smug, furious, and the rest) plus happy, joy, angry, scared, confused, cry, sob, embarrassed, love, starstruck, wink, pout, gloomy, sleepy and cheeky. The same story `expr` works on cards and in 3D.
+- **Fine control:** `face: { ... }` overrides any field of the face state:
+  - eyes: `eyeOpen` (1 = the style's rest eye, 0 closed, 1.4 wide), `eyeCurve` (the closed-eye arc), `lowerLid`, `pupil` (under 0.55 gives the blank shock stare), `wink`;
+  - brows: `browIn`, `browOut`, `browInR` and `browOutR`, in card units, + = down;
+  - mouth: `mouthOpen`, `mouthWide`, `mouthCurve`, `mouthSkew`, `teeth`, `tongue`;
+  - extras: `blush`, `tears`, `bags`, `gloom`, `look`, `lookY`.
+- **Blending:** `mix3` blends whole faces; the number fields lerp. Glyph swaps snap at 0.5: squeeze, spiral, heart and star eyes, and wave, grit and ":3" mouths.
+- **Layering:** `layer3` merges `face` and `fx`, so `layer3({ expr: "sad" }, { face: cycles3.talk(ph).face })` talks while sad.
+- **Head FX:** `fx: { sweat, anger, question, exclaim, sparkle, heart, zzz }` (0 = off; sweat is also its slide phase). These are camera-facing sprites around the head. Emotions bring their own: shock adds "!", furious adds the anger mark, confused adds "?".
+- **A design's face:** `face: { style }` with a `FaceStyle`:
+  - eye kind: `anime`, `lidded` or `dot`, with layout and iris colour;
+  - brow: taper or arc;
+  - mouth: size, line colour, and `grow` as it opens;
+  - optional always-on blush;
+  - `bias` for a quirk.
+
+  The old `face: { draw }` path still works; chibi and bean use it.
 
 ## The Ricks Clips build (standard: 3.5 heads)
 

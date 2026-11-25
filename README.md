@@ -32,6 +32,10 @@ The `stickerDesign` build is a full 4.5-head figure with a sticker-chibi face. I
 
 ![sticker build](assets/sticker.png)
 
+The face engine draws 60 named emotions from one blendable face state, with head FX (sweat, anger, "?", "!", sparkles, hearts, zzz):
+
+![faces](assets/faces.png)
+
 A short motion loop is in `assets/loop.mp4`.
 
 ## Install

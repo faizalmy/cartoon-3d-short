@@ -87,6 +87,10 @@ User rules that apply:
     curl, buns or spikes) and accent tips, heavy dark-violet ink #1d062e, near-flat fills. Study:
     `~/Social/reports/research/2026-11-25-spirited-smile-style.md`. Sheet: `?p=sticker`. Our characters only: never
     their OCs (the plum head cover with pink tails and a spiral curl, the peach ponytail girl, the red-haired boy in a tie).
+  - **Face engine (`face3d.ts`, 2026-11-25, Faizal: "face engine is important for emotions"):** one numeric face state
+    drawn by a per-design style. There are 60 named emotions: the card kit's 45 plus 3D extras. Faces blend in `mix3`, and
+    a talk layer moves the mouth over any emotion. Head FX (sweat, anger mark, ?, !, sparkles, hearts, zzz) are sprites
+    around the head. Ricks and sticker use it. Sheet `?p=faces`.
   - **How-to:** `toon3d.md` covers use, adding a design, mounting in a film, and what card tools do not apply. Test sheet: `scripts/toon3dsheet.ts`.
   - **Pose source:** `~/Social/reports/research/2026-11-25-ricksclips-poses.md`. Ricks Clips itself uses flat cards that face the camera with drawn 3/4 heads.
   - **When to use:** on request. The first film is the US immigrants story (chibi cast). The bean cards (`toon.ts`, crew) stay the default until he says otherwise.

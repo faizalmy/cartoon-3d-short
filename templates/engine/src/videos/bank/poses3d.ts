@@ -103,7 +103,8 @@ export const cycles3 = {
     armL: A(40 * Math.abs(sn(ph)) + 10, sn(ph) < 0 ? 90 : -90, 95, 0), armR: A(40 * Math.abs(sn(ph)) + 10, sn(ph) > 0 ? 90 : -90, 95, 0), handL: "fist", handR: "fist" }),
   idle: (ph: number): Pose3 => ({ sq: 0.012 * sn(ph), side: 1.5 * sn(ph * 0.5), tilt: 2 * sn(ph * 0.5 + 0.2), turn: 3 * sn(ph * 0.25) }),
   wave: (ph: number): Pose3 => ({ armR: A(150, 10, 40 + 30 * sn(ph), 90), handR: "open", tilt: -5 }),
-  talk: (ph: number): Pose3 => ({ armL: A(30 + 15 * Math.max(0, sn(ph)), 60, 80, 90), armR: A(30 + 15 * Math.max(0, -sn(ph)), 60, 80, 90), handL: "flat", handR: "flat", tilt: 4 * sn(ph), nod: -4 * sn(ph * 2) }),
+  talk: (ph: number): Pose3 => ({ armL: A(30 + 15 * Math.max(0, sn(ph)), 60, 80, 90), armR: A(30 + 15 * Math.max(0, -sn(ph)), 60, 80, 90), handL: "flat", handR: "flat", tilt: 4 * sn(ph), nod: -4 * sn(ph * 2),
+    face: { mouthOpen: 0.12 + 0.3 * Math.abs(sn(ph * 3)) } }), // the mouth flaps over any emotion (layer3 merges face)
   cheer: (ph: number): Pose3 => ({ ...POSES3.cheer, y: 0.12 * Math.abs(sn(ph)), armL: A(160 + 10 * sn(ph * 2), 0, 20, 90), armR: A(160 - 10 * sn(ph * 2), 0, 20, 90) }),
   laugh: (ph: number): Pose3 => ({ lean: 10 + 8 * Math.abs(sn(ph * 2)), nod: -10 + 10 * Math.abs(sn(ph * 2)), sq: 0.03 * sn(ph * 2), armL: T(-0.1, 0.8, 0.22), armR: T(0.1, 0.8, 0.22), handL: "fist", handR: "fist", expr: "grin" }),
   shiver: (ph: number): Pose3 => ({ ...POSES3.scared, x: 0.006 * sn(ph * 6) }),

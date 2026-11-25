@@ -9,7 +9,7 @@
 // foreArm reaches about the hip, thigh + shin + ankleUp ~= hipY), give it a face drawing and parts. Nothing in the
 // engine or the poses changes.
 import * as THREE from "three";
-import { Body, Design, Kit, Part, Pose3, Hand, defaultHands, lighten, shadeDefault } from "./toon3d";
+import { Body, Design, Kit, Part, Pose3, Hand, FaceStyle, defaultHands, lighten, shadeDefault } from "./toon3d";
 import { Chibi, ChibiExpr, drawChibiFace } from "./chibi";
 
 const SU = 0.00216; // the 2D card's design unit in metres (1000 units = 2.16 m)
@@ -205,48 +205,15 @@ const ricksParts = (r: Ricks): Part[] => {
   } });
   return parts;
 };
-/** the face in head radii (origin head centre, +y down). Measured layout: eyes at +-0.26 R on the centre line,
- *  brows 0.40 R above, mouth 0.40 R below and a little toward screen right */
-const ricksFace = (r: Ricks) => (g: CanvasRenderingContext2D, p: Pose3) => {
-  const e = p.expr ?? "neutral", lid = p.lid ?? 0, lx = (p.look ?? 0) * 0.06, ly = (p.lookY ?? 0) * 0.05;
-  g.fillStyle = g.strokeStyle = RINK; g.lineCap = g.lineJoin = "round";
-  const brows: Record<string, [number, number]> = { stern: [0.07, -0.04], smug: [0, -0.03], sad: [-0.06, 0.04], nervous: [-0.06, 0.04], shock: [-0.14, -0.12], grin: [-0.06, -0.06], laugh: [-0.08, -0.08], smile: [0, -0.02] };
-  const [bi, bo] = brows[e] ?? [0, -0.02];
-  for (const s of [-1, 1]) {
-    const x = s * 0.26 + lx, y = ly;
-    if (e === "shock") { // white circles nearly touching, small pupils
-      g.lineWidth = 0.06; g.fillStyle = "#ffffff"; g.beginPath(); g.arc(s * 0.235, y - 0.02, 0.21, 0, 7); g.fill(); g.stroke();
-      g.fillStyle = RINK; g.beginPath(); g.arc(s * 0.235 + lx * 1.4, y - 0.02 + ly, 0.06, 0, 7); g.fill();
-    } else if (lid > 0.75 || e === "laugh") { // closed: dash, or a squeezed > <
-      g.lineWidth = 0.076; g.beginPath();
-      if (e === "laugh") { g.moveTo(x - s * 0.12, y - 0.08); g.lineTo(x + s * 0.06, y); g.lineTo(x - s * 0.12, y + 0.08); } else { g.moveTo(x - 0.15, y); g.lineTo(x + 0.15, y); }
-      g.stroke();
-    } else if (e === "grin") { g.lineWidth = 0.076; g.beginPath(); g.arc(x, y + 0.06, 0.15, Math.PI * 1.15, Math.PI * 1.85); g.stroke(); }
-    else if (e === "smile" || e === "nervous") { const sc = e === "nervous" ? 0.8 : 1; g.beginPath(); g.ellipse(x, y, 0.076 * sc, 0.11 * sc * (1 - lid * 0.6), 0, 0, 7); g.fill(); }
-    else { // the default deadpan: a lid line over a dark half disc
-      const open = 1 - lid * 0.7, top = y - 0.03 + (e === "sad" ? 0.03 : 0);
-      g.beginPath(); g.ellipse(x, top, 0.14, 0.12 * open, 0, 0, Math.PI); g.fill();
-      g.lineWidth = 0.076; g.beginPath(); g.moveTo(x - 0.18, top - 0.005); g.quadraticCurveTo(x, top - 0.03, x + 0.18, top - 0.005); g.stroke();
-    }
-    // tapered brow: thick inner end, thin outer end
-    const lift = r.skeptic && s > 0 ? -0.05 : 0, yi = -0.4 + bi + lift, yo = -0.42 + bo + lift, xi = s * 0.1, xo = s * 0.43;
-    const nx = -(yo - yi), ny = xo - xi, nl = Math.hypot(nx, ny), [ux, uy] = [nx / nl, ny / nl];
-    g.beginPath(); g.moveTo(xi + ux * 0.05, yi + uy * 0.05); g.lineTo(xo + ux * 0.025, yo + uy * 0.025); g.lineTo(xo - ux * 0.025, yo - uy * 0.025); g.lineTo(xi - ux * 0.05, yi - uy * 0.05); g.closePath(); g.fill();
-    g.beginPath(); g.arc(xi, yi, 0.05, 0, 7); g.arc(xo, yo, 0.025, 0, 7); g.fill();
-  }
-  const mx = 0.06, my = 0.4; g.lineWidth = 0.08; g.beginPath();
-  if (e === "grin" || e === "laugh") { // open D, white teeth band on top
-    const w = e === "laugh" ? 0.32 : 0.24, h = e === "laugh" ? 0.22 : 0.16;
-    g.moveTo(mx - w, my - 0.02); g.lineTo(mx + w, my - 0.02); g.quadraticCurveTo(mx + w, my + h * 1.3, mx, my + h * 1.3); g.quadraticCurveTo(mx - w, my + h * 1.3, mx - w, my - 0.02); g.closePath();
-    g.fillStyle = "#5a1e28"; g.fill(); g.save(); g.clip(); g.fillStyle = "#ffffff"; g.fillRect(mx - w, my - 0.02, 2 * w, 0.07);
-    if (e === "laugh") { g.fillStyle = "#e86e78"; g.beginPath(); g.ellipse(mx, my + h * 1.25, w * 0.5, h * 0.4, 0, 0, 7); g.fill(); }
-    g.restore(); g.stroke();
-  } else if (e === "shock") { g.ellipse(mx * 0.5, my + 0.12, 0.17, 0.21, 0, 0, 7); g.fillStyle = "#5a1e28"; g.fill(); g.stroke(); }
-  else if (e === "smile" || e === "smug") { g.moveTo(mx - 0.14, my - 0.01); g.quadraticCurveTo(mx, my + (e === "smug" ? 0.04 : 0.09), mx + 0.15, my - (e === "smug" ? 0.06 : 0.01)); g.stroke(); }
-  else if (e === "sad" || e === "stern") { g.arc(mx, my + 0.16, 0.13, Math.PI * 1.25, Math.PI * 1.75); g.stroke(); }
-  else if (e === "nervous") { g.moveTo(mx - 0.18, my); for (let i = 1; i <= 6; i++) g.lineTo(mx - 0.18 + i * 0.06, my + (i % 2 ? -0.03 : 0.03)); g.stroke(); }
-  else { g.moveTo(mx - 0.11, my + 0.012); g.lineTo(mx + 0.11, my - 0.012); g.stroke(); } // neutral: short tilted dash
-};
+/** the Ricks face as a face-engine style. Measured layout: eyes at +-0.26 R on the centre line (a dark half disc under a
+ *  lid line), tapered brows 0.40 R above, a short ink mouth 0.40 R below and a little toward screen right; no blush */
+const ricksStyle = (r: Ricks): FaceStyle => ({
+  ink: RINK, skin: r.skin ?? "#fbf8f4",
+  eye: { kind: "lidded", x: 0.26, y: 0, rx: 0.14, ry: 0.12, lash: 0.066, shockR: 0.21 },
+  brow: { x0: 0.1, x1: 0.43, y: -0.41, w: 0.05, taper: true },
+  mouth: { x: 0.06, y: 0.4, w: 0.31, h: 0.26, lw: 0.08, inside: "#5a1e28", tongue: "#e86e78", grow: 0.35 },
+  bias: r.skeptic ? { browInR: -2.5, browOutR: -2.5 } : undefined,
+});
 const ricksFront = (r: Ricks) => (g: CanvasRenderingContext2D, B: Body) => {
   const d = r.detail ?? [], W = B.torsoW; g.strokeStyle = RINK; g.lineWidth = W * 0.035; g.lineJoin = "round";
   const chin = -(B.headY - B.headR * 0.93 - B.shY); // the collar tucks under the chin (origin = shoulder centre, +y down)
@@ -268,7 +235,7 @@ export const ricksDesign = (r: Ricks): Design => {
       const wide = rr * (1 + 0.12 * (p.y / R)); // narrower toward the chin
       p.x *= wide; p.z *= wide * 0.92; p.y *= rr * 0.93;
     } },
-    face: { bounds: [-1.0, 1.0, -1.0, 0.95], draw: ricksFace(r) },
+    face: { bounds: [-1.0, 1.0, -1.0, 0.95], style: ricksStyle(r) },
     // feet: short round-capped ink strokes pointing forward (the reference draws them 0.15-0.25 head widths long)
     shoe: (k) => { const L = k.B.footL, geo = new THREE.CapsuleGeometry(L * 0.2, L * 0.6, 6, 12); geo.rotateX(Math.PI / 2);
       return k.inked(geo, k.toon(r.shoes ?? RINK, 0.7), [0, -0.1 * L, 0.3 * L]); },
@@ -352,62 +319,14 @@ const stickerHair = (s: Sticker): Part => ({ socket: "head", build: (k) => {
   }
   return g;
 } });
-/** the face in head radii (origin head centre, +y down): eyes low and wide, blush outside them, a tiny red mouth */
-const stickerFace = (s: Sticker) => (g: CanvasRenderingContext2D, p: Pose3) => {
-  const e = p.expr ?? "neutral", lid = p.lid ?? 0, lx = (p.look ?? 0) * 0.04, ly = (p.lookY ?? 0) * 0.03;
-  g.lineCap = g.lineJoin = "round";
-  // blush first, under everything: big flat ovals and three red ticks
-  for (const sd of [-1, 1]) {
-    g.fillStyle = "#eeacb9"; g.beginPath(); g.ellipse(sd * 0.5, 0.36, 0.2, 0.13, 0, 0, 7); g.fill();
-    g.strokeStyle = "#d9475e"; g.lineWidth = 0.022; for (const d of [-0.07, 0, 0.07]) { g.beginPath(); g.moveTo(sd * 0.5 + d + 0.025, 0.33); g.lineTo(sd * 0.5 + d - 0.015, 0.39); g.stroke(); }
-  }
-  g.strokeStyle = g.fillStyle = SINK;
-  const brow: Record<string, number> = { stern: 0.07, smug: 0.02, sad: -0.07, nervous: -0.07, shock: -0.1, grin: -0.04, laugh: -0.05 };
-  for (const sd of [-1, 1]) {
-    const x = sd * 0.38, y = 0.12;
-    g.lineWidth = 0.065;
-    if (e === "grin" || (e === "smile" && lid > 0.5)) { g.beginPath(); g.arc(x, y + 0.08, 0.15, Math.PI * 1.12, Math.PI * 1.88); g.stroke(); }
-    else if (e === "laugh") { g.beginPath(); g.moveTo(x - sd * 0.15, y - 0.11); g.lineTo(x + sd * 0.07, y); g.lineTo(x - sd * 0.15, y + 0.11); g.stroke(); }
-    else if (lid > 0.8) { g.beginPath(); g.moveTo(x - 0.17, y + 0.02); g.quadraticCurveTo(x, y + 0.08, x + 0.17, y + 0.02); g.stroke(); }
-    else if (e === "shock") { g.fillStyle = "#ffffff"; g.beginPath(); g.ellipse(x, y - 0.02, 0.2, 0.26, 0, 0, 7); g.fill(); g.lineWidth = 0.05; g.stroke();
-      g.fillStyle = SINK; g.beginPath(); g.arc(x + lx, y + ly, 0.045, 0, 7); g.fill(); }
-    else { // the big eye: white, coloured iris with a dark top band, pupil, two highlights, heavy upper lash with a flick
-      const half = e === "smug" || e === "stern" ? 0.45 : e === "sad" ? 0.3 : 0, open = Math.max(half, lid);
-      g.save(); g.beginPath(); g.ellipse(x, y, 0.19, 0.21, 0, 0, 7); g.clip();
-      g.fillStyle = "#ffffff"; g.fillRect(x - 0.3, y - 0.3, 0.6, 0.6);
-      const ix = x + lx, iy = y + 0.03 + ly;
-      g.fillStyle = s.eye; g.beginPath(); g.ellipse(ix, iy, 0.15, 0.18, 0, 0, 7); g.fill();
-      g.fillStyle = mixHex(s.eye, SINK, 0.45); g.beginPath(); g.ellipse(ix, iy - 0.12, 0.16, 0.12, 0, 0, 7); g.fill();
-      g.fillStyle = mixHex(s.eye, SINK, 0.75); g.beginPath(); g.ellipse(ix, iy + 0.01, 0.06, 0.08, 0, 0, 7); g.fill();
-      g.fillStyle = "#ffffff"; g.beginPath(); g.arc(ix - 0.05, iy - 0.06, 0.055, 0, 7); g.fill(); g.beginPath(); g.arc(ix + 0.06, iy + 0.07, 0.022, 0, 7); g.fill();
-      if (open > 0) { g.fillStyle = s.skin ?? "#f7e8e1"; g.fillRect(x - 0.3, y - 0.3, 0.6, 0.09 + 0.42 * open); } // the lid comes down from the top
-      g.restore();
-      const top = y - 0.21 + 0.42 * open;
-      g.lineWidth = 0.065; g.beginPath();
-      if (open > 0) { g.moveTo(x - 0.2, top); g.quadraticCurveTo(x, top - 0.03, x + 0.2, top); } else g.ellipse(x, y, 0.19, 0.21, 0, Math.PI * 1.08, Math.PI * 1.94);
-      g.stroke();
-      g.beginPath(); g.moveTo(x + sd * 0.17, top + (open > 0 ? 0 : 0.06)); g.lineTo(x + sd * 0.27, top - 0.05); g.lineTo(x + sd * 0.15, top + (open > 0 ? 0.03 : 0.1)); g.closePath(); g.fill();
-    }
-    const b = brow[e] ?? 0; g.lineWidth = 0.035; g.beginPath(); // thin short brows, high (they may hide under the bangs)
-    g.moveTo(sd * 0.27, -0.24 + b); g.quadraticCurveTo(sd * 0.36, -0.29 + b * 0.3, sd * 0.45, -0.27 - b * 0.4); g.stroke();
-  }
-  const mx = 0, my = 0.42, red = "#c23b4e";
-  if (e === "grin" || e === "laugh" || e === "shock") { // the mouth opens huge
-    const w = e === "laugh" ? 0.2 : e === "shock" ? 0.12 : 0.17, h = e === "shock" ? 0.26 : e === "laugh" ? 0.3 : 0.22;
-    g.beginPath(); if (e === "shock") g.ellipse(mx, my + 0.12, w, h * 0.55, 0, 0, 7);
-    else { g.moveTo(mx - w, my); g.lineTo(mx + w, my); g.quadraticCurveTo(mx + w, my + h, mx, my + h); g.quadraticCurveTo(mx - w, my + h, mx - w, my); g.closePath(); }
-    g.fillStyle = "#6e1f33"; g.fill(); g.save(); g.clip(); g.fillStyle = "#df5e96"; g.beginPath(); g.ellipse(mx, my + h * 0.95, w * 0.65, h * 0.4, 0, 0, 7); g.fill(); g.restore();
-    g.lineWidth = 0.035; g.strokeStyle = SINK; g.stroke();
-  } else {
-    g.strokeStyle = red; g.lineWidth = 0.032; g.beginPath();
-    if (e === "smile") g.arc(mx, my - 0.06, 0.08, Math.PI * 0.2, Math.PI * 0.8);
-    else if (e === "smug") { for (const sd of [-1, 1]) { g.moveTo(mx, my); g.arc(mx + sd * 0.04, my, 0.04, Math.PI, 0, sd < 0); } } // ":3"
-    else if (e === "sad" || e === "nervous") { g.moveTo(mx - 0.07, my + 0.02); g.quadraticCurveTo(mx - 0.03, my - 0.02, mx, my + 0.01); g.quadraticCurveTo(mx + 0.03, my + 0.04, mx + 0.07, my); }
-    else if (e === "stern") g.arc(mx, my + 0.07, 0.06, Math.PI * 1.25, Math.PI * 1.75);
-    else { g.moveTo(mx - 0.04, my); g.lineTo(mx + 0.04, my); }
-    g.stroke();
-  }
-};
+/** the sticker face as a face-engine style: big eyes low and wide, flat blush with ticks, a tiny red mouth that opens huge */
+const stickerStyle = (s: Sticker): FaceStyle => ({
+  ink: SINK, skin: s.skin ?? "#f7e8e1",
+  eye: { kind: "anime", x: 0.38, y: 0.12, rx: 0.19, ry: 0.21, iris: s.eye, lash: 0.065, shockR: 0.2 },
+  brow: { x0: 0.27, x1: 0.45, y: -0.255, w: 0.035, arc: true },
+  mouth: { x: 0, y: 0.42, w: 0.115, h: 0.22, line: "#c23b4e", lw: 0.032, inside: "#6e1f33", tongue: "#df5e96", grow: 1.9 },
+  blush: { x: 0.5, y: 0.36, rx: 0.2, ry: 0.13, color: "#eeacb9", ticks: "#d9475e", always: true },
+});
 export const stickerDesign = (s: Sticker): Design => {
   const skin = s.skin ?? "#f7e8e1", accent = s.accent ?? s.tips ?? s.hair, robe = (s.outfit ?? "robe") === "robe", build = s.build ?? "full";
   const skirtCol = s.skirt ?? mixHex(s.top, s.pants, 0.55), sash = s.sash ?? mixHex(skirtCol, SINK, 0.45), body = stickerBody(build, robe);
@@ -422,7 +341,7 @@ export const stickerDesign = (s: Sticker): Design => {
       if (p.y < 0) { const k = -p.y / R; p.x *= 1 - 0.22 * k ** 2.2; p.y *= 0.96; } // full cheeks, small round chin
       p.z *= 0.88;
     } },
-    face: { draw: stickerFace(s) },
+    face: { style: stickerStyle(s) },
     hands: stickerHands(robe ? s.cuffs ?? mixHex(accent, SINK, 0.55) : undefined),
     skirt: robe ? { color: skirtCol, waist: build === "full" ? 0.09 : 0.06, hem: build === "full" ? 0.075 : 0.05, flare: build === "full" ? 0.27 : 0.24, depth: 0.8,
       tex: (g, w, h) => { // a sash at the waist, a seam and a button line down the front (u 0.5), a darker hem band

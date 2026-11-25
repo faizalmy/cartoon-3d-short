@@ -1,7 +1,7 @@
 // toon3d test sheet (cartoon-3d-short skill, 2026-11-25). ?p=ricks (the Ricks Clips build) | ?p=turn (turntable + 2D card) | ?p=poses (every preset at 3/4) | ?p=loop (48-frame sprite grid)
 import * as THREE from "three";
 import { Chibi, drawChibi } from "../src/videos/bank/chibi";
-import { buildCharacter, Character, Pose3, mix3 } from "../src/videos/bank/toon3d";
+import { buildCharacter, Character, Pose3, mix3, layer3 } from "../src/videos/bank/toon3d";
 import { POSES3, PoseName3, cycles3, act3 } from "../src/videos/bank/poses3d";
 import { chibiDesign, beanDesign, ricksDesign, Ricks, stickerDesign, Sticker } from "../src/videos/bank/designs3d";
 
@@ -116,6 +116,25 @@ if (p === "sticker") {
   k = show("s0", mk(CAST[0][1]));
   pick.forEach((n, i) => { k.pose({ ...(POSES3[n] as Pose3), prop: n === "carry" ? "box" : undefined, expr: n === "facepalm" ? "sad" : n === "cheer" ? "laugh" : n === "fallBack" ? "shock" : n === "crossArms" ? "smug" : "neutral" });
     shoot(28, 8, 5.0, 0.85); cell(i * CW, 3 * CH, n); });
+}
+if (p === "faces") {
+  // the face engine: 24 emotions with their head FX on two styles, a blend strip, talk over an emotion, film-size faces
+  const EM = ["neutral", "happy", "smile", "grin", "laugh", "joy", "smug", "wink", "cheeky", "sad", "cry", "sob",
+    "angry", "furious", "shock", "scared", "nervous", "embarrassed", "love", "starstruck", "confused", "sleepy", "disgust", "gloomy"];
+  const ST: Sticker = { hair: "#7a4630", tips: "#f08a6a", eye: "#4f9a5e", top: "#e8b84a", accent: "#c75b3a", skirt: "#3f7f86", cuffs: "#4a2a24", pants: "#4a4a6a", style: "bob", curl: true };
+  const RK: Ricks = { top: "#3f8f86", pants: "#3d4440", hair: { color: "#5a3b2a", style: "side" }, detail: ["collar", "buttons"] };
+  out.width = CW * 12; out.height = CH * 5; g.fillStyle = "#c9dbe6"; g.fillRect(0, 0, out.width, out.height);
+  const st = show("fs", () => buildCharacter(stickerDesign(ST)));
+  EM.forEach((e, i) => { st.pose({ expr: e, turn: 10 }); shoot(14, 3, 1.75, 1.42); cell((i % 12) * CW, Math.floor(i / 12) * CH, e); });
+  const rk = show("fr", () => buildCharacter(ricksDesign(RK)));
+  EM.forEach((e, i) => { rk.pose({ expr: e, turn: 10 }); shoot(14, 3, 2.0, 1.52); cell((i % 12) * CW, (2 + Math.floor(i / 12)) * CH, e); });
+  // row 5: blend neutral -> shock, talk over grin and over sad, then film-size (a 1080x1920 medium shot at 1/3 scale)
+  const st2 = show("fs", () => buildCharacter(stickerDesign(ST)));
+  [0, 0.25, 0.5, 0.75, 1].forEach((t, i) => { st2.pose(mix3({ expr: "neutral" }, { expr: "shock" }, t, st2)); shoot(14, 3, 1.75, 1.42); cell(i * CW, 4 * CH, `blend ${t}`); });
+  [["grin", 0.1], ["sad", 0.3]].forEach(([e, ph], i) => { st2.pose(layer3({ expr: e as string }, { face: cycles3.talk(ph as number).face })); shoot(14, 3, 1.75, 1.42); cell((5 + i) * CW, 4 * CH, `${e} + talk`); });
+  ([["sticker", st2, 0, 1.0], ["sticker 3/4", st2, 35, 1.0], ["ricks", show("fr", () => buildCharacter(ricksDesign(RK))), 0, 1.05], ["ricks 3/4", null, 35, 1.05]] as const).forEach(([n, ch0, yw, ty], i) => {
+    const ch1 = ch0 ?? show("fr", () => buildCharacter(ricksDesign(RK))); if (ch0) show(n.startsWith("sticker") ? "fs" : "fr", () => ch0);
+    ch1.pose({ expr: i % 2 ? "laugh" : "smug" }); shoot(yw, 4, 3.2, ty); cell((7 + i) * CW, 4 * CH, `${n} film size`); });
 }
 if (p === "stickerdbg") { // heads tall = hair top / (hair top - chin)
   const lines = (["full", "sticker"] as const).map((b) => { const k = buildCharacter(stickerDesign({ hair: "#7a4630", eye: "#4f9a5e", top: "#e8b84a", pants: "#4a4a6a", style: "bob", build: b })); k.pose({});

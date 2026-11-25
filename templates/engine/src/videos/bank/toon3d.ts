@@ -9,6 +9,8 @@
 // (["head", x, y, z] in head radii, ["chest" | "hip", ...] in torso half-widths) and every pose is grounded (its lowest
 // point touches y = 0; Pose3.y lifts it, for jumps). So one pose library drives a chibi, a bean or a tall adult.
 import * as THREE from "three";
+import { FaceState, HeadFx, FaceStyle, resolveFace, resolveFx, mixFace, mixFx, faceKey, drawFace as paintFace, FX_KEYS, FX_SPOT, drawFx } from "./face3d";
+export type { FaceState, HeadFx, FaceStyle } from "./face3d";
 
 const D2R = Math.PI / 180;
 export type V3 = [number, number, number];
@@ -36,6 +38,8 @@ export type Pose3 = {
   footL?: number; footR?: number;
   /** face (passed to the design's face drawing): expression name, lids 0..1, eyes left/right and up/down -1..1 */
   expr?: string; lid?: number; look?: number; lookY?: number;
+  /** face engine (designs with a face style): any FaceState field over the expr preset; head FX around the head */
+  face?: Partial<FaceState>; fx?: Partial<HeadFx>;
   /** a held prop by name (default kit below, or the design's own props) */
   prop?: string;
 };
@@ -74,7 +78,9 @@ export type Design = {
   head?: { deform?: (p: THREE.Vector3, R: number) => void; ears?: boolean };
   /** the face, drawn on a canvas: origin = head centre, 1 unit = head radius, +y DOWN; bounds = [x0, x1, y0, y1] in
    *  head radii (y up) of the patch it covers. key = cache key of a pose's face (redraws only when it changes) */
-  face?: { draw: (g: CanvasRenderingContext2D, p: Pose3) => void; bounds?: [number, number, number, number]; px?: number; key?: (p: Pose3) => string };
+  face?: { draw?: (g: CanvasRenderingContext2D, p: Pose3) => void; style?: FaceStyle; bounds?: [number, number, number, number]; px?: number; key?: (p: Pose3) => string };
+  /** head FX sprites (sweat, anger, ?, !, sparkles, hearts, zzz). Default: on for a face style; emotions bring their own */
+  headFx?: boolean;
   /** clothes drawn on the torso front: origin = shoulder centre, 1 unit = 1 m, +y DOWN */
   torsoFront?: (g: CanvasRenderingContext2D, B: Body) => void;
   /** shorts: the shins are skin */
@@ -295,15 +301,31 @@ export const buildCharacter = (D: Design): Character => {
     cv.width = px; cv.height = Math.round(px * (y1 - y0) / (x1 - x0));
     const tex = new THREE.CanvasTexture(cv); tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = 4;
     head.add(new THREE.Mesh(frontPatch(headGeo, x0 * R, x1 * R, y0 * R, y1 * R, 0.12, 1.003), decalMat(tex, D.colors.skin, shadeOf(D.colors.skin, 0.88), false)));
-    const keyOf = D.face.key ?? ((p: Pose3) => [p.expr, p.lid, p.look, p.lookY].map((x) => (typeof x === "number" ? Math.round(x * 20) / 20 : x)).join("|"));
+    const FS = D.face.style, draw = FS ? (g: CanvasRenderingContext2D, p: Pose3) => paintFace(g, FS, resolveFace(p)) : D.face.draw!;
+    const keyOf = D.face.key ?? (FS ? (p: Pose3) => faceKey(resolveFace(p)) : (p: Pose3) => [p.expr, p.lid, p.look, p.lookY].map((x) => (typeof x === "number" ? Math.round(x * 20) / 20 : x)).join("|"));
     let last: string | null = null;
     drawFace = (p) => {
       const key = keyOf(p); if (key === last) return; last = key;
       const g = cv.getContext("2d")!, k = cv.width / (x1 - x0);
       g.setTransform(1, 0, 0, 1, 0, 0); g.clearRect(0, 0, cv.width, cv.height);
-      g.setTransform(k, 0, 0, k, -x0 * k, y1 * k); D.face!.draw(g, p); tex.needsUpdate = true;
+      g.setTransform(k, 0, 0, k, -x0 * k, y1 * k); draw(g, p); tex.needsUpdate = true;
     };
   }
+  // ---- head FX: camera-facing sprites around the head (not solid: they never touch the ground scan) ----
+  const useFx = D.headFx ?? !!D.face?.style, fxSprites: Partial<Record<keyof HeadFx, THREE.Sprite>> = {};
+  const placeFx = (p: Pose3) => {
+    if (!useFx) return;
+    const fx = resolveFx(p);
+    for (const k of FX_KEYS) {
+      const v = fx[k]; let sp = fxSprites[k];
+      if (v <= 0.01) { if (sp) sp.visible = false; continue; }
+      if (!sp) { const c = document.createElement("canvas"); c.width = c.height = 256; drawFx(k, c.getContext("2d")!, line);
+        const tx = new THREE.CanvasTexture(c); tx.colorSpace = THREE.SRGBColorSpace;
+        sp = fxSprites[k] = new THREE.Sprite(new THREE.SpriteMaterial({ map: tx, transparent: true, depthWrite: false })); head.add(sp); }
+      const S = FX_SPOT[k], pop = 0.6 + 0.4 * Math.min(1, v);
+      sp.visible = true; sp.position.set(S.x * R, S.y * R - (k === "sweat" ? (v % 1) * 0.35 * R : 0), S.z * R); sp.scale.setScalar(S.size * R * (k === "sweat" ? 1 : pop));
+    }
+  };
   // ---- limbs, hands, feet ----
   const tube = (m: THREE.Material) => inked(new THREE.BufferGeometry(), m);
   const arms = [tube(sleeve), tube(sleeve)], legs = [tube(pantsM), tube(pantsM)], shins = D.shorts ? [tube(skin), tube(skin)] : [];
@@ -443,7 +465,7 @@ export const buildCharacter = (D: Design): Character => {
       const def = propKit[p.prop], HL = hands[0].position, HR = hands[1].position;
       propGrp.position.copy(def.two ? HL.clone().add(HR).multiplyScalar(0.5) : HR); propGrp.position.z += def.dz ?? 0.025;
     }
-    drawFace(p);
+    drawFace(p); placeFx(p);
     // ground: the lowest solid point touches y = 0, then the lift
     if (p.ground !== false) { root.position.y = 0; root.position.y = (p.y ?? 0) - lowest(); }
   };
@@ -474,10 +496,17 @@ export const mix3 = (a0: Pose3, b0: Pose3, t: number, ch?: Character): Pose3 => 
     o[k] = { raise: lerp(A.raise!, Bm.raise!, t), az: lerp(A.az!, Bm.az!, t), bend: lerp(A.bend!, Bm.bend!, t), roll: lerp(A.roll!, Bm.roll!, t), stretch: lerp(A.stretch ?? 1, Bm.stretch ?? 1, t) };
   }
   for (const k of ["handL", "handR", "expr", "prop", "ground"] as const) (o as any)[k] = t < 0.5 ? a[k] : b[k];
+  // the face engine: whole face states blend (glyphs snap at 0.5); marked so the lid / look fields are not applied twice
+  if (a.expr || b.expr || a.face || b.face || a.fx || b.fx) { o.face = { ...mixFace(resolveFace(a), resolveFace(b), t), __mixed: true } as any; o.fx = mixFx(resolveFx(a), resolveFx(b), t); }
   return o;
 };
 /** stack poses: later ones override only the fields they set */
-export const layer3 = (...ps: (Pose3 | undefined)[]): Pose3 => Object.assign({}, ...ps.filter(Boolean));
+export const layer3 = (...ps: (Pose3 | undefined)[]): Pose3 => {
+  const o: Pose3 = Object.assign({}, ...ps.filter(Boolean)), f = ps.filter((p) => p?.face), x = ps.filter((p) => p?.fx);
+  if (f.length > 1) o.face = Object.assign({}, ...f.map((p) => p!.face)); // a talk layer adds its mouth, it does not wipe the emotion
+  if (x.length > 1) o.fx = Object.assign({}, ...x.map((p) => p!.fx));
+  return o;
+};
 export const ease3 = {
   inOut: (t: number) => (t < 0.5 ? 2 * t * t : 1 - (-2 * t + 2) ** 2 / 2),
   out: (t: number) => 1 - (1 - t) ** 3,
