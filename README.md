@@ -18,20 +18,50 @@ Say *"Use the cartoon short skill and make a short about ..."* in Claude Code. C
 Two character systems ship with it.
 
 - **Flat ink cards** (`toon.ts`, `cast.ts`): camera-facing cards with bean heads, 40 expressions, and front, 3/4 and side views.
-- **toon3d** (`bank/toon3d/`: `toon3d.ts`, `poses3d.ts`, `designs3d.ts`): real 3D models that read as 2D. They have flat fill, one hard shadow step, an inverted-hull ink line and drawn faces. Every joint is rigged, with FK angles, 2-bone IK to landmark targets, auto-grounding and about 63 pose presets. There are also cycles: walk, run, idle, wave, talk, cheer, jump and more. The engine is generic: a new look is a `Design` (body proportions, colours, head shape, face drawing, hair and hats). How-to: [`toon3d.md`](templates/engine/src/videos/bank/toon3d/toon3d.md).
+- **toon3d** (`bank/toon3d/`: `toon3d.ts`, `poses3d.ts`, `designs3d.ts`, `wardrobe3d.ts`, `face3d.ts`, `hair3d.ts`, `acting3d.ts`): real 3D models that read as 2D. They have flat fill, one hard shadow step, an inverted-hull ink line and drawn faces. Every joint is rigged, with FK angles, 2-bone IK to landmark targets, auto-grounding and 58 pose presets. There are also cycles: walk, run, idle, wave, talk, cheer, jump and more. The engine is generic: a new look is a `Design` (body proportions, colours, head shape, face drawing, hair and hats). How-to: [`toon3d.md`](templates/engine/src/videos/bank/toon3d/toon3d.md).
 
 | Same poses on the adult, stout and kid builds | Pose presets |
 |---|---|
 | ![designs](assets/designs.png) | ![poses](assets/poses.png) |
 
-The default design is `ricksDesign`. It stands 3.5 heads tall. It has a round deadpan head with a bold smooth outline that runs under the chin, a capsule torso with a flat round-cornered bottom, drawn ink-line limbs with dot hands, and plum ink that is heavier on the shadow side:
+The default design is `ricksDesign`. It stands 3.5 heads tall and comes in four builds: adult, stout, slim and kid. It has a round deadpan head, a capsule torso with straight sides and a flat round-cornered bottom, and drawn ink-line limbs with dot hands. The plum outline is bold and smooth, runs under the chin, and is heavier on the shadow side (about 4 % of the head width on the lit side, 6 % on the dark side):
 
 ![ricks build](assets/ricks.png)
 
-The wardrobe (`wardrobe3d.ts`) dresses that build: 9 outfits, 16 hats, 9 hairstyles, glasses and beards, carried bags, and 16 role presets (`roleRicks("builder", seed)`), each shown here from the front and the back:
+### Wardrobe
+`wardrobe3d.ts` dresses that build. Clothes are flat drawings wrapped all round the body, so they hold from every angle and in every pose. Arms stay plain ink strokes: there are no cloth sleeves.
+
+| Piece | What there is |
+|---|---|
+| Outfits | shirt, overalls, apron, coat, suit, hoodie, vest, hi-vis, dress; polka-dot and check prints |
+| Marks | 19 small details, at most 5 per body: collar, buttons, belt, pocket, pen, tie, bow tie, badge, name tag, patch, zip, lanyard, logo, strings, stripes, hem, shoulder bag, tool belt, backpack |
+| Hats | 16: cap, beanie, bowler, hard hat, chef, police, top hat, crown, bucket, sun hat, mortarboard, headband, party, beret, visor, cowboy |
+| Hair | 9 styles: short, side, bob, long, bun, ponytail, pigtails, buns, spiky |
+| Face and head | round or square glasses, shades, moustache, beard, headset, earrings |
+
+A character is one small spec:
+
+```ts
+ricksDesign({ top: "#e8e2d4", outfit: { kind: "overalls", color: "#5a7d5a" }, hat: { kind: "sunhat", color: "#e6cf9a" }, detail: ["pocket"] })
+```
+
+Or take one of 16 role presets (builder, chef, doctor, office, boss, police, farmer, mechanic, student, waiter, scientist, teacher, tourist, courier, shopper, artist). The role fixes the clothes; the seed picks skin, hair and resting face, so two builders in one shot still differ:
+
+```ts
+ricksDesign(roleRicks("builder", 3))
+```
+
+Each preset from the front and the back:
 
 ![role presets](assets/roles.png)
 
+A self-check runs without a browser. It checks the mark limit, that a seed always gives the same person, and that the brows stay clear of every hat:
+
+```bash
+cd templates/engine && node_modules/.bin/esbuild scripts/wardrobe_check.ts --bundle --platform=node --log-level=error | node
+```
+
+### Faces and hair
 The face engine draws 60 named emotions from one blendable face state, with head FX (sweat, anger, "?", "!", sparkles, hearts, zzz):
 
 ![faces](assets/faces.png)
@@ -65,7 +95,7 @@ To start a film, copy `templates/engine/` into a new folder, run `npm install`, 
 | `references/remake.md` | Rebuilding one reference short shot for shot, as a private test |
 | `references/outside/` | Notes on other makers' public workflows, read as data |
 | `references/looks/`, `references/cast/` | Reference sheets for style study, and the crew sheets |
-| `templates/engine/` | The current engine: sets, cards, toon3d, look B (`pbr.ts`), draft and QA scripts |
+| `templates/engine/` | The current engine: sets, cards, toon3d and its wardrobe, look B (`pbr.ts`), draft and QA scripts, the toon3d test sheets (`scripts/toon3dsheet.ts`) |
 | `templates/bridge/` | Source of the first film, *The Bridge That Fell for a Song* |
 | `templates/scripts/` | `plan_lint`, look, colour and light gates, fitting, and the sound pipeline |
 | `templates/remake/` | Tools for the remake test |
