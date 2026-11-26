@@ -8,7 +8,7 @@
 import * as THREE from "three";
 import type { Body, Kit, Part, Skirt } from "./toon3d";
 import { lighten, mixHex, shadeDefault, deform } from "./toon3d";
-import { hairPart, HairExtra } from "./hair3d";
+import { hairPart, HairExtra, HairSpec } from "./hair3d";
 
 export const WINK = "#241726";
 type G = CanvasRenderingContext2D;
@@ -252,26 +252,117 @@ export const hatPart = (hat: Hat): Part => ({ socket: "head", build: (k: Kit) =>
 } });
 
 // ---------------- hair ----------------
+// A head of hair is a STYLE (the back and what is tied up: short, bob, long, bun, tails) and a CUT (what you see from the
+// front: the hairline, the piece beside the face, the shape on top, the lines drawn on it). The reference tells its
+// people apart by the front. Its hair comes down to brow level and lies flat on the head; the brows are drawn over it
+// (hair3d.ts draws them again on the hair), so a hairline here may cross a brow but never an eye (HAIR_EYE_CLEAR).
 export type HairStyle = "short" | "side" | "bob" | "long" | "bun" | "ponytail" | "pigtails" | "buns" | "spiky";
-export type Hair = { color: string; style?: HairStyle };
-/** the Ricks hairstyles on the hair engine. Under a hat the shell hugs the skull, so hair shows only below the hat */
+/** the order is fixed: a seed picks a cut by its place in this list */
+export const HAIR_CUTS = ["plain", "sweep", "part", "fringe", "curtains", "crop", "quiff", "tousled", "curly", "tuft"] as const;
+export type HairCut = (typeof HAIR_CUTS)[number];
+/** spec = any hair engine field, laid over the built style (plain data): a hairline, raised shapes or strand lines of your own */
+export type Hair = { color: string; style?: HairStyle; cut?: HairCut; spec?: Partial<HairSpec> };
+type Line = [number, number][];
+/** the lower edge from the temple round to the nape (50..180 degrees), by name */
+const SIDE = {
+  short: [[50, 0.16], [62, -0.02], [72, -0.14], [84, -0.17], [96, -0.1], [110, -0.2], [130, -0.34], [150, -0.45], [180, -0.47]], // a smooth piece in front of the ear
+  high: [[50, 0.3], [66, 0.2], [86, 0.12], [106, 0.0], [130, -0.2], [155, -0.32], [180, -0.34]], // nothing beside the face: the hair ends over the ear
+  jag: [[50, 0.02], [57, -0.2], [64, -0.05], [72, -0.26], [80, -0.1], [88, -0.24], [100, -0.14], [113, -0.32], [124, -0.3], [150, -0.5], [164, -0.42], [180, -0.5]], // teeth (the reference: "3 scallops on the lower edge")
+  long: [[50, -0.12], [59, -0.42], [72, -0.5], [86, -0.4], [102, -0.42], [130, -0.5], [180, -0.55]], // pieces down to the jaw
+  curl: [[50, 0.22], [60, 0.08], [70, 0.16], [82, 0.0], [94, 0.07], [108, -0.1], [125, -0.05], [145, -0.24], [165, -0.2], [180, -0.28]], // scallops round the head
+  bob: [[50, -0.4], [62, -0.52], [80, -0.5], [105, -0.62], [140, -0.78], [180, -0.8]],
+} satisfies Record<string, Line>;
+type Stroke = { at: [number, number][]; w?: number; /** a lighter band of the hair colour, not an ink line */ sheen?: boolean };
+type Cut = { /** the front hairline: [degrees from the front centre, height in R] from -46 to 46 */ line: Line; round: number;
+  /** the piece beside the face: [screen left, screen right] */ sides: [keyof typeof SIDE, keyof typeof SIDE];
+  bumps?: [number, number, number, number, number?][]; lean?: [number, number]; over?: number; hug?: number; volume?: number; strokes?: Stroke[] };
+const curls = (): [number, number, number, number][] => Array.from({ length: 26 }, (_, i) => [((i * 137.5 + 180) % 360) - 180, (Math.asin(1 - ((i + 0.5) / 26) * 1.2) * 180) / Math.PI, 23, 0.25]);
+const swirl = ([yw, pt]: number[]): Stroke => ({ at: Array.from({ length: 9 }, (_, i) => { const a = 2.6 - i * 0.62, r = 10 - i * 0.55; return [yw + Math.cos(a) * r, pt + Math.sin(a) * r * 0.8] as [number, number]; }), w: 0.045 }); // most of a turn, winding in
+const CUTS: Record<HairCut, Cut> = {
+  // combed back: a soft arch, one sheen band, one strand
+  plain: { line: [[-46, 0.28], [-36, 0.48], [0, 0.56], [36, 0.48], [46, 0.28]], round: 6, sides: ["short", "short"],
+    strokes: [{ at: [[-58, 52], [-28, 66], [14, 68], [50, 52]], w: 0.13, sheen: true }, { at: [[-22, 46], [-27, 64], [-42, 80]], w: 0.06 }] },
+  // a diagonal sweep that covers a third of the forehead on one side, down past the brow
+  sweep: { line: [[-46, 0.36], [-40, 0.6], [-32, 0.74], [-10, 0.6], [12, 0.47], [30, 0.36], [42, 0.24], [46, 0.14]], round: 3, sides: ["high", "long"],
+    strokes: [{ at: [[-30, 58], [-4, 58], [22, 46], [40, 30]], w: 0.13, sheen: true }, { at: [[-36, 54], [-39, 70], [-62, 84]], w: 0.06 }] },
+  // a side part: a notch, the light side short, the heavy side lower
+  part: { line: [[-46, 0.3], [-38, 0.5], [-31, 0.78], [-25, 0.5], [0, 0.53], [34, 0.42], [46, 0.2]], round: 2, sides: ["short", "short"],
+    strokes: [{ at: [[-31, 60], [-34, 74], [-56, 86], [-125, 80]], w: 0.06 }, { at: [[-12, 60], [18, 60], [46, 46]], w: 0.13, sheen: true }] },
+  // a shag: big teeth hanging over the forehead, heavier on one side, a jagged piece beside the face
+  fringe: { line: [[-46, 0.2], [-40, 0.34], [-33, 0.52], [-25, 0.33], [-15, 0.57], [-6, 0.36], [4, 0.58], [14, 0.4], [24, 0.6], [33, 0.44], [41, 0.56], [46, 0.3]], round: 1.5, sides: ["jag", "jag"], volume: 1.1,
+    bumps: [[-50, 56, 22, 0.13], [-12, 72, 22, 0.15], [34, 62, 22, 0.13], [-100, 58, 22, 0.11], [96, 56, 22, 0.11], [170, 66, 24, 0.12]], lean: [-0.3, 0.1],
+    strokes: [{ at: [[-15, 37], [-11, 56]], w: 0.055 }, { at: [[4, 38], [9, 58]], w: 0.055 }, { at: [[24, 39], [31, 57]], w: 0.055 }] },
+  // a centre part, two curtains down beside the face
+  curtains: { line: [[-46, 0.12], [-38, 0.32], [-14, 0.6], [0, 0.82], [14, 0.6], [38, 0.32], [46, 0.12]], round: 3, sides: ["long", "long"],
+    strokes: [{ at: [[0, 62], [0, 89], [180, 70]], w: 0.06 }, { at: [[-50, 34], [-30, 56], [-10, 70]], w: 0.12, sheen: true }, { at: [[50, 34], [30, 56], [10, 70]], w: 0.12, sheen: true }] },
+  // a flat cap of hair: a level edge with one notch, nothing beside the face
+  crop: { line: [[-46, 0.5], [-21, 0.52], [-14, 0.68], [-7, 0.52], [46, 0.5]], round: 1.5, sides: ["high", "high"],
+    strokes: [{ at: [[-56, 56], [0, 70], [56, 56]], w: 0.13, sheen: true }] },
+  // a block standing over the forehead, the temples cut back, comb lines front to back
+  quiff: { line: [[-46, 0.38], [-38, 0.5], [-26, 0.66], [-8, 0.57], [10, 0.56], [28, 0.64], [38, 0.5], [46, 0.38]], round: 4, sides: ["high", "high"],
+    bumps: [[0, 60, 38, 0.24, -1]], lean: [0, 0.14], over: 0.35,
+    strokes: [{ at: [[-20, 38], [-22, 62], [-27, 84]], w: 0.05 }, { at: [[0, 38], [0, 64], [0, 86]], w: 0.05 }, { at: [[20, 38], [22, 62], [27, 84]], w: 0.05 }] },
+  // a smooth cap with a wavy top and a wavy hairline
+  tousled: { line: [[-46, 0.36], [-38, 0.5], [-28, 0.59], [-18, 0.5], [-6, 0.61], [6, 0.5], [17, 0.59], [28, 0.5], [38, 0.55], [46, 0.38]], round: 4, sides: ["high", "high"],
+    bumps: [[-62, 60, 21, 0.14], [-22, 74, 21, 0.17], [20, 72, 21, 0.15], [60, 58, 21, 0.14], [-98, 68, 21, 0.12], [102, 66, 21, 0.12], [180, 70, 23, 0.12], [-142, 60, 21, 0.12], [142, 60, 21, 0.12]],
+    strokes: [{ at: [[-6, 40], [-2, 56]], w: 0.055 }, { at: [[17, 40], [22, 54]], w: 0.055 }] },
+  // a cloud of curls, wider than the head, hanging over the hairline, with swirl lines
+  curly: { line: [[-46, 0.3], [-38, 0.5], [-28, 0.44], [-18, 0.54], [-9, 0.46], [0, 0.56], [9, 0.46], [18, 0.54], [28, 0.44], [38, 0.5], [46, 0.3]], round: 5, sides: ["curl", "curl"],
+    bumps: curls(), over: 0.6, hug: 0.12, strokes: curls().filter(([yw, pt]) => Math.abs(yw) < 100 && pt > 28).map(swirl) },
+  // a tuft on the crown, long pieces beside the face
+  tuft: { line: [[-46, 0.24], [-36, 0.46], [0, 0.62], [36, 0.46], [46, 0.24]], round: 4, sides: ["long", "long"],
+    strokes: [{ at: [[-56, 50], [-20, 68], [20, 68], [56, 50]], w: 0.13, sheen: true }] },
+};
+/** the lowest the hairline may sit over the eyes (R, from -30 to 30 degrees): a shock eye tops out at 0.23 R and the
+ *  ink line under the hair is 0.07 R deep (wardrobe_check holds every cut to it). Brows are drawn over the hair */
+export const HAIR_EYE_CLEAR = 0.3;
+/** the hairline all round for a cut and a style (wardrobe_check reads it). Under a low hat: a plain front (above the hat's edge, so the forehead is bare)
+ *  and a jagged piece at the temple. No bangs there: a low hat leaves 0.06 R between its edge and the brows, and a hairline that touches a brow swallows it
+ *  (both are the ink colour; tried 2026-11-26) */
+export const hairEdge = (cut: HairCut, st: HairStyle, under = false): { edge: Line; round: number } => {
+  const c = CUTS[under ? "plain" : cut], low = st === "bob" || st === "long", [l, r] = low ? ["bob", "bob"] as const : under ? ["jag", "jag"] as const : c.sides;
+  return { edge: [...SIDE[l].map(([d, y]) => [-d, y] as [number, number]).filter((e) => e[0] > -180).reverse(), ...c.line, ...SIDE[r]], round: c.round };
+};
+/** the Ricks hair on the hair engine. Under a hat the shell hugs the skull and keeps a plain front, so hair shows only
+ *  below the hat (the temple piece and the nape); with any hat the cut loses what stands up (a tuft, a quiff, curls) */
 export const ricksHair = (h: Hair, hat?: Hat): Part => {
-  const st = h.style ?? "short", under = !!hat && !HIGH.includes(hat.kind) && !OPEN.includes(hat.kind), longish = st === "bob" || st === "long";
+  const st = h.style ?? "short", cut = h.cut ?? (st === "side" ? "part" : "plain"), under = !!hat && !HIGH.includes(hat.kind) && !OPEN.includes(hat.kind), c = CUTS[cut], top = hat ? undefined : c;
   const extras: HairExtra[] = under ? (st === "ponytail" ? [{ kind: "ponytail" }] : st === "pigtails" ? [{ kind: "twintails" }] : [])
     : st === "bun" ? [{ kind: "bun" }] : st === "ponytail" ? [{ kind: "ponytail" }] : st === "pigtails" ? [{ kind: "twintails" }] : st === "buns" ? [{ kind: "buns" }] : st === "spiky" ? [{ kind: "spikes" }] : [];
-  return hairPart({ color: h.color, shade: 0.72, back: st === "long" ? "long" : st === "bob" ? "bob" : "short", extras,
-    cap: { cover: 0.62, hairline: 0.72, arch: 0.18, bangs: 0, part: st === "side" ? 1 : 0, volume: under ? 1.02 : 1.05, wide: 1, top: under ? HAT_EDGE[hat!.kind] + 0.04 : undefined, sideY: longish ? -0.45 : 0.15, napeY: longish ? -0.8 : -0.45 } });
+  if (cut === "tuft" && !hat && st !== "bun" && st !== "spiky") extras.push({ kind: "tuft" });
+  const spec: HairSpec = { color: h.color, shade: 0.83, back: st === "long" ? "long" : st === "bob" ? "bob" : "short", extras,
+    strokes: under ? undefined : c.strokes?.map((k) => ({ at: k.at, w: k.w, color: k.sheen ? lighten(h.color, 0.26) : undefined })),
+    cap: { volume: under ? 1.02 : (c.volume ?? 1.09), wide: 1, top: under ? HAT_EDGE[hat!.kind] + 0.04 : undefined, ...hairEdge(cut, st, under), bumps: top?.bumps, lean: top?.lean, over: top?.over, hug: under ? undefined : c.hug } };
+  return hairPart(h.spec ? { ...spec, ...h.spec, cap: { ...spec.cap, ...h.spec.cap } } : spec);
 };
 
 // ---------------- face extras ----------------
-export type FaceExtras = { glasses?: "round" | "square" | "shades"; moustache?: boolean; beard?: boolean };
+/** moustache: true = a short neat one, curl = a thin line that curls up at the ends; beard: true = a full beard with a rough lower edge, patch = a small
+ *  one under the lip; stubble = dots on a bare scalp (for a character with no hair; it shows from the front and 3/4) */
+export type FaceExtras = { glasses?: "round" | "square" | "shades"; moustache?: boolean | "handlebar" | "walrus" | "brush" | "curl"; beard?: boolean | "goatee" | "patch"; stubble?: boolean };
 /** drawings on the face canvas (origin head centre, 1 = head radius, +y down). The Ricks eyes sit at x = +-0.26 */
-export const faceUnder = (f: FaceExtras, hair: string) => f.beard ? (g: G) => {
-  g.fillStyle = hair; g.beginPath(); g.moveTo(-0.86, 0.02); g.quadraticCurveTo(-0.5, 0.3, -0.34, 0.26); g.quadraticCurveTo(0, 0.16, 0.34, 0.26); g.quadraticCurveTo(0.5, 0.3, 0.86, 0.02);
-  g.quadraticCurveTo(0.95, 0.75, 0, 1.02); g.quadraticCurveTo(-0.95, 0.75, -0.86, 0.02); g.fill();
+export const faceUnder = (f: FaceExtras, hair: string) => f.beard || f.stubble ? (g: G) => {
+  g.fillStyle = hair;
+  if (f.stubble) { g.save(); g.globalAlpha = 0.55; for (let i = 0; i < 150; i++) { const a = ((i * 137.5) % 180) * Math.PI / 180, r = 0.56 + 0.4 * (((i * 61) % 29) / 29), x = Math.cos(a) * r * 0.92, y = -Math.sin(a) * r * 0.9;
+    if (y < -0.5) { g.beginPath(); g.arc(x, y, 0.014, 0, 7); g.fill(); } } g.restore(); if (!f.beard) return; }
+  g.beginPath();
+  if (f.beard === "patch") { g.moveTo(-0.02, 0.56); g.quadraticCurveTo(0.06, 0.53, 0.14, 0.56); g.quadraticCurveTo(0.12, 0.68, 0.06, 0.72); g.quadraticCurveTo(0, 0.68, -0.02, 0.56); g.fill(); return; }
+  if (f.beard === "goatee") { g.moveTo(-0.06, 0.62); g.quadraticCurveTo(0.05, 0.58, 0.16, 0.62); g.quadraticCurveTo(0.16, 0.82, 0.05, 0.95); g.quadraticCurveTo(-0.06, 0.82, -0.06, 0.62); g.fill(); return; } // a pointed chin tuft, clear of the mouth: a wide patch reads as an open mouth
+  g.moveTo(-0.86, 0.02); g.quadraticCurveTo(-0.5, 0.3, -0.34, 0.26); g.quadraticCurveTo(0, 0.16, 0.34, 0.26); g.quadraticCurveTo(0.5, 0.3, 0.86, 0.02);
+  for (let i = 0; i <= 10; i++) { const a = (i / 10) * Math.PI, r = i % 2 ? 0.93 : 1.0; g.lineTo(Math.cos(a) * 0.9 * r, 0.02 + Math.sin(a) * 1.0 * r); } // a rough lower edge: tufts, not one smooth curve
+  g.closePath(); g.fill();
 } : undefined;
 export const faceOver = (f: FaceExtras, hair: string) => (f.glasses || f.moustache) ? (g: G) => {
-  if (f.moustache) { g.fillStyle = hair; for (const s of [-1, 1]) { g.beginPath(); g.moveTo(0, 0.22); g.quadraticCurveTo(s * 0.16, 0.2, s * 0.3, 0.3); g.quadraticCurveTo(s * 0.14, 0.32, 0, 0.29); g.closePath(); g.fill(); } }
+  const m = f.moustache; g.fillStyle = hair;
+  if (m === "brush") { g.beginPath(); g.moveTo(-0.15, 0.3); g.quadraticCurveTo(-0.16, 0.19, -0.06, 0.19); g.lineTo(0.12, 0.19); g.quadraticCurveTo(0.22, 0.19, 0.21, 0.3); // a toothed lower edge: a plain bar reads as a second mouth
+    for (const [x, y] of [[0.15, 0.335], [0.09, 0.3], [0.03, 0.34], [-0.03, 0.3], [-0.09, 0.335], [-0.15, 0.3]]) g.lineTo(x, y); g.fill(); }
+  else if (m === "walrus") for (const s of [-1, 1]) { g.beginPath(); g.moveTo(0.03, 0.19); g.quadraticCurveTo(0.03 + s * 0.3, 0.17, 0.03 + s * 0.37, 0.33); g.quadraticCurveTo(0.03 + s * 0.36, 0.43, 0.03 + s * 0.24, 0.4); g.quadraticCurveTo(0.03 + s * 0.1, 0.33, 0.03, 0.35); g.closePath(); g.fill(); }
+  else if (m === "curl") { g.save(); g.strokeStyle = hair; g.lineCap = "round"; g.lineWidth = 0.04; // a thin line, each end curled up into a hook
+    for (const s of [-1, 1]) { g.beginPath(); g.moveTo(0.04, 0.26); g.quadraticCurveTo(0.04 + s * 0.16, 0.3, 0.04 + s * 0.28, 0.24); g.quadraticCurveTo(0.04 + s * 0.37, 0.18, 0.04 + s * 0.31, 0.12); g.quadraticCurveTo(0.04 + s * 0.27, 0.1, 0.04 + s * 0.26, 0.15); g.stroke(); } g.restore(); }
+  else if (m === "handlebar") { g.save(); g.strokeStyle = hair; g.lineCap = "round"; g.lineJoin = "round"; // two lobes that curl up at the ends
+    for (const s of [-1, 1]) { g.lineWidth = 0.085; g.beginPath(); g.moveTo(0.03, 0.27); g.quadraticCurveTo(0.03 + s * 0.2, 0.37, 0.03 + s * 0.33, 0.27); g.stroke();
+      g.lineWidth = 0.05; g.beginPath(); g.moveTo(0.03 + s * 0.33, 0.27); g.quadraticCurveTo(0.03 + s * 0.4, 0.21, 0.03 + s * 0.35, 0.15); g.stroke(); } g.restore(); }
+  else if (m) for (const s of [-1, 1]) { g.beginPath(); g.moveTo(0, 0.22); g.quadraticCurveTo(s * 0.16, 0.2, s * 0.3, 0.3); g.quadraticCurveTo(s * 0.14, 0.32, 0, 0.29); g.closePath(); g.fill(); }
   if (f.glasses) {
     const shades = f.glasses === "shades", r = 0.19, y = 0.01; ink(g, 0.04); g.fillStyle = shades ? WINK : "rgba(255,255,255,0.0)";
     for (const s of [-1, 1]) { g.beginPath(); if (f.glasses === "round") g.arc(s * 0.27, y, r, 0, 7); else g.roundRect(s * 0.27 - r * 1.05, y - r * 0.8, r * 2.1, r * 1.6, 0.05); if (shades) g.fill(); g.stroke();
@@ -281,7 +372,8 @@ export const faceOver = (f: FaceExtras, hair: string) => (f.glasses || f.moustac
 } : undefined;
 
 // ---------------- worn on the head ----------------
-export type HeadWear = "headset" | "earrings";
+/** pencil = through a bun (give the hair the bun style); sunglasses = pushed up onto the hair */
+export type HeadWear = "headset" | "earrings" | "pencil" | "sunglasses";
 export const headWearPart = (wear: HeadWear[]): Part => ({ socket: "head", build: (k: Kit) => {
   const R = k.R, g = new THREE.Group();
   if (wear.includes("headset")) { // a band over the crown, two ear cups and a mic boom to the mouth
@@ -291,6 +383,14 @@ export const headWearPart = (wear: HeadWear[]): Part => ({ socket: "head", build
     const boom = new THREE.CatmullRomCurve3([new THREE.Vector3(-R * 1.1, -R * 0.08, R * 0.05), new THREE.Vector3(-R * 1.0, -R * 0.42, R * 0.5), new THREE.Vector3(-R * 0.5, -R * 0.5, R * 0.95)]);
     g.add(k.inked(new THREE.TubeGeometry(boom, 16, R * 0.028, 8, false), dark)); g.add(k.inked(k.SPH, dark, [-R * 0.5, -R * 0.5, R * 0.95], [R * 0.07, R * 0.07, R * 0.07]));
   }
+  if (wear.includes("pencil")) { // a yellow pencil through the bun (hair3d.ts puts a bun at [0, 1.02, -0.3] R, 0.42 R wide), across its top so both ends show, tip up to screen right
+    const pg = new THREE.Group(), L = R * 1.5, add = (geo: THREE.BufferGeometry, col: string, y: number) => { const o = k.inked(geo, k.toon(col, 0.8), [0, y, 0], undefined, true, false); pg.add(o); };
+    add(new THREE.CylinderGeometry(R * 0.06, R * 0.06, L, 10), "#f2c240", 0); add(new THREE.CylinderGeometry(R * 0.015, R * 0.06, R * 0.16, 10), "#e9d3a8", L / 2 + R * 0.08); add(new THREE.CylinderGeometry(R * 0.064, R * 0.064, R * 0.12, 10), "#e8707e", -L / 2 - R * 0.06);
+    pg.position.set(0, R * 1.2, -R * 0.3); pg.rotation.set(0.15, 0, -1.25); g.add(pg); }
+  if (wear.includes("sunglasses")) { // two dark lenses and a gold bridge, resting on the hair above the forehead. shortcut: a fixed 1.22 R, so use a flat cut (a quiff, tousled or curly top swallows them); read the hair surface if that pairing is needed
+    const at = (yw: number, pt: number, r: number): [number, number, number] => { const a = (yw * Math.PI) / 180, b = (pt * Math.PI) / 180; return [Math.sin(a) * Math.cos(b) * r * R, Math.sin(b) * r * R, Math.cos(a) * Math.cos(b) * r * R * 0.93]; };
+    for (const s of [-1, 1]) { const p = at(s * 18, 50, 1.22), o = k.inked(k.SPH, k.toon("#2f2c38", 0.8), p, [R * 0.17, R * 0.13, R * 0.04], true, false); o.lookAt(p[0] * 2, p[1] * 2, p[2] * 2); g.add(o); }
+    const p = at(0, 51, 1.23), bar = k.inked(new THREE.CylinderGeometry(R * 0.018, R * 0.018, R * 0.16, 8), k.toon("#e8c45a", 0.8), p, undefined, true, false); bar.rotation.z = Math.PI / 2; g.add(bar); }
   if (wear.includes("earrings")) for (const s of [-1, 1]) g.add(k.inked(k.SPH, k.toon("#e8c45a", 0.8), [s * R * 0.99, -R * 0.42, R * 0.05], [R * 0.06, R * 0.06, R * 0.06]));
   return g;
 } });

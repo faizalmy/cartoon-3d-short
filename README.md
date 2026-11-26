@@ -36,8 +36,8 @@ The default design is `ricksDesign`. It stands 3.5 heads tall and comes in four 
 | Outfits | shirt, overalls, apron, coat, suit, hoodie, vest, hi-vis, dress; polka-dot and check prints |
 | Marks | 19 small details, at most 5 per body: collar, buttons, belt, pocket, pen, tie, bow tie, badge, name tag, patch, zip, lanyard, logo, strings, stripes, hem, shoulder bag, tool belt, backpack |
 | Hats | 16: cap, beanie, bowler, hard hat, chef, police, top hat, crown, bucket, sun hat, mortarboard, headband, party, beret, visor, cowboy |
-| Hair | 9 styles: short, side, bob, long, bun, ponytail, pigtails, buns, spiky |
-| Face and head | round or square glasses, shades, moustache, beard, headset, earrings |
+| Hair | 9 styles (the back): short, side, bob, long, bun, ponytail, pigtails, buns, spiky. 10 cuts (the front): plain, sweep, part, fringe, curtains, crop, quiff, tousled, curly, tuft. Any style goes with any cut |
+| Face and head | round or square glasses, shades, 5 moustaches (neat, handlebar, walrus, brush, curled), beard, goatee, chin patch, stubble, headset, earrings, a pencil in a bun, sunglasses pushed up |
 
 A character is one small spec:
 
@@ -55,7 +55,7 @@ Each preset from the front and the back:
 
 ![role presets](assets/roles.png)
 
-A self-check runs without a browser. It checks the mark limit, that a seed always gives the same person, that no clothes line is drawn without a width, and that the brows stay clear of every hat:
+A self-check runs without a browser. It checks the mark limit, that a seed always gives the same person, that no clothes line is drawn without a width, that the brows stay clear of every hat and that no hair cut covers the eyes:
 
 ```bash
 cd templates/engine && node_modules/.bin/esbuild scripts/wardrobe_check.ts --bundle --platform=node --log-level=error | node
@@ -70,9 +70,7 @@ Faces act without any voice data (`acting3d.ts`): one-frame emotion swaps, blink
 
 ![resting faces](assets/temper.png)
 
-The hair engine builds hair from one spec (a cap with bang points, side curtains, a short, bob or long back, tails, buns, a braid and more). Hanging pieces fall toward the ground as the head turns, nods or falls.
-
-Two earlier chibi designs are parked in `bank/toon3d/parked/` and are not in use.
+The hair engine builds hair from one spec (a cap with a free hairline all round the head, raised shapes such as a quiff or curls, drawn strand lines, side curtains, a short, bob or long back, tails, buns, a braid and more). Hair comes down to brow level and lies flat on the head; the brows are drawn again on top of it, so they always show. Hanging pieces fall toward the ground as the head turns, nods or falls.
 
 A short motion loop is in `assets/loop.mp4`.
 

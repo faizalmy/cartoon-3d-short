@@ -25,7 +25,7 @@ Three things to know before any shot with these characters (each is explained in
     tapered brows high, a short tilted dash mouth; no blush, no catchlights, no nose. Plum ink #241726 heavier on the
     shadow side (`inkBias`), a soft lavender crescent on faces and a stronger soft fall-off on clothes (`soft`). Wardrobe
     (`wardrobe3d.ts`, 2026-11-26): 9 outfits drawn round the body, prints, 19 marks (at most 5 per body), 16 low hats, 9
-    hairstyles, glasses and beards, carried bags, and 16 role presets (`roleRicks("builder", seed)`). No cloth sleeves:
+    hairstyles times 10 front cuts (2026-11-26), glasses, moustaches, beards and stubble, things worn on the head (headset, earrings, a pencil in a bun, sunglasses pushed up), carried bags, and 16 role presets (`roleRicks("builder", seed)`). No cloth sleeves:
     arms are always ink strokes. How-to and rules: `toon3d.md` "The wardrobe". Sheets: `?p=ricks`, `?p=wardrobe`. Any new 3D character meant to match Ricks Clips uses this build unless asked otherwise.
   - **Drawn-card look of the Ricks build (2026-11-26, measured on a reference Short; study in
     `~/Social/reports/research/2026-11-25-ricksclips-face-acting.md` "Character study"):**
@@ -37,7 +37,7 @@ Three things to know before any shot with these characters (each is explained in
     - **Stacked cards (`bodyBack: 0.26`, up to 1.9 times more from a low camera and 22 % more from the side, set by the shader):** the top of the torso sits 0.26 m further back in depth only (graded in over its
       upper half), so the head keeps its full outline under the chin (Faizal: "ricksclips chin have outline"). Never push
       the legs or the whole torso: they sink behind the floor or a seat. Shoulders sit on the torso's edge (`shW` = `torsoW`).
-    - **Forehead clear:** hairline at 0.72 R, so the brows always show. Eyes are tall ovals (0.1 R by 0.15 R) under a long lid line.
+    - **Hair down to the brows, brows on top (2026-11-26, from 24 reference heads looked at and six of them read under a ruler by eye, plus or minus 0.1 R: `~/Social/reports/research/2026-11-26-ricksclips-hair.md`):** the hairline sits at or just above the resting brows (the ten cuts run from 0.41 to 0.68 R over the eyes and up to 0.79 R at a parting; the brows rest at 0.41 R; the self-check keeps it at 0.3 R or more over the eyes) and the hair lies flat on the head at its edge. The brows are drawn again on top of the hair, so they always show, on a raised brow too. This replaced the first rule (a clear forehead with the hairline at 0.72 R), which made every head read bald-fronted. Eyes are tall ovals (0.1 R by 0.15 R) under a long lid line.
     - **Sharp:** every design draws its face and clothes front at 2048 px by default (`DRAW_PX` in `toon3d.ts`; Faizal 2026-11-26). Judge sharpness only at film size (`&k=3` on a sheet page).
     - **No seam cracks:** `deform` welds the normals of doubled seam vertices; without it the outline splits along the sphere seam.
   - **Face acting (`acting3d.ts`, 2026-11-26; Faizal: "character does not talk, narrator is talking. just animate", "it keep
@@ -46,18 +46,22 @@ Three things to know before any shot with these characters (each is explained in
     blinks, a mouth that takes a new shape every 2 frames inside the `mouths` spans, eye moves (roll, glance, dart) and a
     head that never stops. Resting face per character: `temper` (smug, bored, stern, cheerful, nervous). Never build
     voice-driven lip sync. Sheets `?p=acting`, `?p=temper`. Not built: listener reactions, body beats.
-  - **Parked, not in use (Faizal 2026-11-25: "i want to drop chibi characters", "drop it"):** `chibiDesign` and `stickerDesign`
-    (the @spirited_smile sticker build) live in `toon3d/parked/` (`designs_parked.ts`, `chibi.ts`). Do not offer or use them
-    unless Faizal asks. Their studies stay filed: `~/Social/reports/research/2026-11-25-spirited-smile-style.md`,
-    `2026-11-25-anime-animators.md`. Sheets `?p=sticker`, `?p=hair` still build as a check.
+  - **Removed (Faizal 2026-11-25: "i want to drop chibi characters", "drop it"; 2026-11-26: "remove old engine"):** `chibiDesign` and
+    `stickerDesign` (the @spirited_smile sticker build), their face code, their sheet pages and the old card rig they used are
+    gone from the engine. They are in git history (last in commit `19fcc50`, under `bank/toon3d/parked/` and `bank/rig.ts`). Do
+    not offer or rebuild them unless Faizal asks. Their studies stay filed: `~/Social/reports/research/2026-11-25-spirited-smile-style.md`,
+    `2026-11-25-anime-animators.md`.
   - **Face engine (`face3d.ts`, 2026-11-25, Faizal: "face engine is important for emotions"):** one numeric face state
     drawn by a per-design style. There are 60 named emotions: the card kit's 45 plus 3D extras. Faces blend in `mix3`, and
     `acting3d.ts` moves the mouth, eyes and head over any emotion. Head FX (sweat, anger mark, ?, !, sparkles, hearts, zzz) are sprites
     around the head. Ricks uses it. Sheet `?p=faces`.
-  - **Hair engine (`hair3d.ts`, 2026-11-25):** one `HairSpec` builds any hairstyle on any head: a cap whose edge runs
-    from the bang points to the nape, side curtains, a short, bob or long back, and extras (ponytail, twintails, buns,
-    top bun, braid, side locks, curl, ahoge, spikes) with accent tips. Hanging pieces fall toward world-down from the
-    head's rotation and move with the `hairSway` / `hairLift` pose channels. Ricks uses it (the parked sticker build shows the full range on `?p=hair`).
+  - **Hair engine (`hair3d.ts`, 2026-11-25):** one `HairSpec` builds any hairstyle on any head: a cap with a free
+    hairline all round the head (`cap.edge`) that lies flat on the skull at its edge, raised shapes on it (`cap.bumps`: a quiff,
+    curls, tufts), drawn lines (`strokes`: strands, a sheen band), an ink line along the hairline, side curtains, a short, bob or
+    long back, and extras (ponytail, twintails, buns, top bun, braid, side locks, spikes, a top tuft). The brows are drawn again
+    over the hair. The Ricks build uses it as 9 styles (the back) times 10 cuts (the front, `hair.cut`), each cut with its own
+    hairline, side piece and drawn lines. Hanging pieces fall toward world-down from the
+    head's rotation and move with the `hairSway` / `hairLift` pose channels. Sheets `?p=wardrobe&set=cuts`, `&set=hair`, `&set=hatcuts` and `?p=brows`.
   - **How-to:** `toon3d.md` covers use, adding a design, mounting in a film, and what card tools do not apply. `film3d.ts` (`mount3`) puts a character in a set: no-ink layer, cast shadows; film-tested 2026-11-26. Test sheet: `scripts/toon3dsheet.ts`.
   - **Pose source:** `~/Social/reports/research/2026-11-25-ricksclips-poses.md`. Ricks Clips itself uses flat cards that face the camera with drawn 3/4 heads.
   - **When to use:** on request; when used, `ricksDesign` is the default. The first film is the US immigrants story (Ricks cast; the chibi cast was dropped 2026-11-25). The bean cards (`toon.ts`, crew) stay the default until he says otherwise.

@@ -2,13 +2,13 @@
 // (head shape, a face drawing, hair / hats as parts). Any design takes every pose in poses3d.ts.
 //   ricksDesign(r)   THE DEFAULT (Faizal 2026-11-25): the Ricks Clips build, round head, 3.5 heads tall, capsule torso,
 //                    thin ink limbs, lidded deadpan eyes.
-// Parked, not in use (Faizal dropped chibi characters 2026-11-25): chibiDesign and stickerDesign in parked/.
+// The chibi and sticker designs were removed 2026-11-26 (Faizal dropped them 2026-11-25); they are in git history.
 // To add a design: copy ricksDesign, change the Body numbers (check: shY + torsoTop sits under the chin, upArm +
 // foreArm reaches about the hip, thigh + shin + ankleUp ~= hipY), give it a face style and parts. Nothing in the
 // engine or the poses changes.
 import * as THREE from "three";
 import { Body, Design, Kit, Part, FaceStyle, lighten, shadeDefault, mixHex, mulHex } from "./toon3d";
-import { Mark, Outfit, Hat, Hair, FaceExtras, HeadWear, bodyColor, needsWrap, needsFront, outfitWrap, outfitFront, dressSkirt, sleevesOf, hatPart, ricksHair, headWearPart, browY, faceUnder, faceOver } from "./wardrobe3d";
+import { Mark, Outfit, Hat, Hair, FaceExtras, HeadWear, bodyColor, needsWrap, needsFront, outfitWrap, outfitFront, dressSkirt, sleevesOf, hatPart, ricksHair, headWearPart, browY, faceUnder, faceOver, HAIR_CUTS } from "./wardrobe3d";
 
 // ---------------- ricks ----------------
 // The Ricks Clips character build, from the measured study (references/reports/characters.md, 38 head fits, 15 body
@@ -26,10 +26,10 @@ export const TEMPERS = {
 } satisfies Record<string, FaceStyle["bias"]>;
 export type Ricks = {
   skin?: string; top: string; pants?: string; shoes?: string; build?: "adult" | "stout" | "slim" | "kid";
-  /** 9 hairstyles and 16 hats (wardrobe3d.ts). Hair shows below a hat; the brows drop under one */
+  /** hair = a style (the back: 9) and a cut (the front: 10), and 16 hats (wardrobe3d.ts). Hair shows below a hat; the brows drop under one */
   hair?: Hair;
   hat?: Hat;
-  /** drawn on the face: glasses, a moustache, a beard (in the hair colour) */
+  /** drawn on the face: glasses, a moustache (4 kinds), a beard or a goatee (in the hair colour) */
   face?: FaceExtras;
   /** worn on the head: a headset with a mic, earrings */
   wear?: HeadWear[];
@@ -79,8 +79,8 @@ export const ricksDesign = (r: Ricks): Design => {
   return {
     name: `ricks-${r.build ?? "adult"}`, body: ricksBody(r.build),
     colors: { skin, top: bodyColor(r), sleeve: RINK, pants: RINK, /* limbs are drawn ink lines: no outline on top, so they stay thin */ shoes: r.shoes ?? RINK, hand: RINK, line: RINK },
-    // face/skin (k 0.88): a faint lavender crescent; clothes: a much stronger fall-off, as measured
-    shadeOf: (hex, k) => k >= 0.85 ? mulHex(hex, [0.93, 0.9, 0.97]) : mulHex(hex, [0.64, 0.6, 0.7]),
+    // face/skin (k 0.88): a faint lavender crescent; hair (k 0.83): a mild one (the reference's hair is close to flat); clothes: a much stronger fall-off, as measured
+    shadeOf: (hex, k) => k >= 0.85 ? mulHex(hex, [0.93, 0.9, 0.97]) : k >= 0.81 ? mulHex(hex, [0.82, 0.79, 0.86]) : mulHex(hex, [0.64, 0.6, 0.7]),
     soft: 0.28, inkBias: 0.22, ink: 0.027, inkWorld: true, bodyBack: 0.26, // line measured on QlDPMzGmYac (2026-11-26, the hero, +-1 px): 4.3 % of the head width on the lit side, 5.3 to 7 % on the shadow side. Ink-coloured limbs get no hull, so this does not thicken them
     head: { ears: false, deform: (p, R) => {
       const h = Math.hypot(p.x, p.z), th = Math.atan2(p.y, h), n = p.y > 0 ? 1.75 : 2.3;
@@ -127,9 +127,13 @@ const SKINS = ["#fbf8f4", "#fbf8f4", "#fbf8f4", "#f5d9c0", "#ecd0b6", "#d9a87e",
 const HAIRS = ["#2a2422", "#3a2a22", "#5a3b2a", "#7a4a2a", "#c9a25a", "#8a8a8a", "#a8482f"];
 const STYLES = ["short", "side", "bob", "long", "bun", "ponytail", "spiky"] as const;
 const pick = <T>(a: readonly T[], n: number, seed: number): T => { const x = Math.sin(n * 127.1 + seed * 311.7) * 43758.5453; return a[Math.floor((x - Math.floor(x)) * a.length)]; };
+/** our characters only: red curls with round glasses is one of the reference's own heads (wardrobe_check holds every role and seed to it) */
+export const tooClose = (r: Ricks) => r.hair?.cut === "curly" && r.hair.color === "#a8482f" && r.face?.glasses === "round" && !r.hat;
 /** a person for a role: `ricksDesign(roleRicks("builder", 3))`. Override any field after it: `{ ...roleRicks("chef"), top: "#..." }` */
 export const roleRicks = (role: Role, seed = 0): Ricks => {
-  const r: Ricks = ROLES[role];
-  return { ...r, skin: pick(SKINS, 1, seed), hair: { color: pick(HAIRS, 2, seed), style: r.hair?.style ?? pick(STYLES, 3, seed) },
+  const r: Ricks = ROLES[role], color = pick(HAIRS, 2, seed);
+  let cut = r.hair?.cut ?? pick(HAIR_CUTS, 5, seed); // its own pick: the style a seed gives is the same as before the cuts came
+  if (tooClose({ ...r, hair: { color, cut } })) cut = "tousled";
+  return { ...r, skin: pick(SKINS, 1, seed), hair: { color, style: r.hair?.style ?? pick(STYLES, 3, seed), cut },
     outfit: r.outfit ? { ...r.outfit, seed } : undefined, temper: r.temper ?? pick(Object.keys(TEMPERS) as (keyof typeof TEMPERS)[], 4, seed) };
 };

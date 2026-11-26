@@ -3,7 +3,7 @@
 The three files:
 - `toon3d.ts` is the engine.
 - `poses3d.ts` holds the poses.
-- `designs3d.ts` holds the designs: `ricksDesign`, the default. All these files are in `bank/toon3d/`; parked designs are in `bank/toon3d/parked/`.
+- `designs3d.ts` holds the designs: `ricksDesign`, the default. All these files are in `bank/toon3d/`, with `face3d.ts`, `hair3d.ts`, `wardrobe3d.ts`, `acting3d.ts` and `film3d.ts`.
 
 The test sheets are built by `scripts/toon3dsheet.ts`. Each page is the file name plus `?p=`:
 
@@ -15,16 +15,15 @@ The test sheets are built by `scripts/toon3dsheet.ts`. Each page is the file nam
 | `?p=loop` | a 64-frame motion loop |
 | `?p=walk` | the walk cycle: 8 phases from the side, 3/4, front and back, with the foot slide printed on it. `&b=stout`, `slim`, `kid` or `dress`, `&s=` stride scale, `&z=1` frames the feet, `&v=0..3` gives a 48-frame film grid of one view |
 | `?p=move` | a one-shot move (`&m=stumble`, `kneeFall` or `faceplant`) as frame runs from the side and the front, with the per-frame numbers in the page title. `&ts=` picks times, or `&a=` first time, `&n=` frames a row, `&rows=`, `&fps=`. `&v=-90,0` camera angles, `&sp=` walking speed, `&b=` build, `&d=` camera distance |
-| `?p=spin` | the 360 check: one character at 24 angles (15 degree steps) from three camera heights (-12, 6, 32 degrees; `&pt=-30,-12,6` picks others). `&set=builds|hair|hats|outfits|roles|faces&i=N` picks the character. `&m=1` and `&m=2` are the two passes `scripts/spin_check.py` measures. Window 4320,3360 |
+| `?p=spin` | the 360 check: one character at 24 angles (15 degree steps) from three camera heights (-12, 6, 32 degrees; `&pt=-30,-12,6` picks others). `&set=builds|hair|cuts|hatcuts|hats|outfits|roles|faces&i=N` picks the character. `&m=1` and `&m=2` are the two passes `scripts/spin_check.py` measures. Window 4320,3360 |
 | `?p=ricks` | the Ricks Clips build: turntable, four people, 12 poses |
 | `?p=ricksdbg` | heads-tall check for the Ricks builds |
 | `?p=acting` | face acting: 129 frames of one character, plus self-checks |
 | `?p=temper` | the five resting faces across 12 emotions |
-| `?p=faces` | the face engine: 24 emotions on two styles, a blend strip, talk over an emotion, film-size faces |
-| `?p=sticker` | PARKED: the sticker-chibi build (not in use) |
-| `?p=wardrobe` | the Ricks wardrobe: `&set=outfits`, `hats`, `hair`, `faces` or `roles`, one row per piece from six angles plus crossArms and sit. `&k=2` doubles the cell, `&a=&b=` picks rows, `&c=0,3` picks columns, `&z=2` frames the head |
+| `?p=faces` | the face engine: 24 emotions with their head FX, a blend strip, talk over an emotion, film-size faces. Window 4320,1680 |
+| `?p=brows` | brows over the hair: three faces on brown, dark and sandy hair from the front to the side, a high and a low camera and the back. `&cut=` picks the cut. Pass: whole brows everywhere, no step where a brow crosses the hairline, nothing on the back. Window 2880,3360 |
+| `?p=wardrobe` | the Ricks wardrobe: `&set=outfits`, `hats`, `hair`, `faces` or `roles`, one row per piece from six angles plus crossArms and sit. `&set=cuts` shows the ten hair cuts, `&set=hatcuts` five cuts under the hats that sit high or open. `&k=2` doubles the cell, `&a=&b=` picks rows, `&c=0,3` picks columns, `&z=2` frames the head, `&e=curious` sets the face |
 | `?p=wrapcal` | calibration of `torsoWrap`: front centre, seam at the back, no mirroring |
-| `?p=hair` | the hair engine: 12 hairstyles from the front and back, and one style through 12 poses (hanging, sway, lift) |
 
 Build and screenshot a sheet with `scripts/sheet.sh` (it writes the page, bundles `toon3dsheet.ts` and runs headless Chrome with SwiftShader for WebGL; `--disable-gpu` gives a blank canvas):
 
@@ -33,7 +32,7 @@ scripts/sheet.sh designs 4320,1680 out/toon3d/designs.png
 scripts/sheet.sh "walk&v=0" 2880,3360 out/toon3d/walk_side.png 8x6@30   # a frame grid: also writes walk_side.mp4
 ```
 
-Window sizes (a cell is 360x560): `turn` is 2880x1680, `ricks` and `designs` are 4320x1680, `poses` is 3600x3360, `walk` is 2880x2240 (a `&v=` film grid is 2880x3360) and `loop` is 2880x4480. The loop is a sprite grid of 360x560 cells; slice it into frames and join them with ffmpeg at 16 fps.
+Window sizes (a cell is 360x560): `turn` is 2880x1680, `ricks`, `designs` and `faces` are 4320x1680, `brows` is 2880x3360, `poses` is 3600x3360, `walk` is 2880x2240 (a `&v=` film grid is 2880x3360) and `loop` is 2880x4480. A window taller than about 5600 px hangs headless Chrome: split a long sheet with `&a=&b=`. The loop is a sprite grid of 360x560 cells; slice it into frames and join them with ffmpeg at 16 fps.
 
 ## Use
 
@@ -154,31 +153,42 @@ Faces are one numeric state, drawn by a per-design style, so emotions blend and 
 - **Layering:** `layer3` merges `face` and `fx`, so `layer3({ expr: "sad" }, { face: cycles3.talk(ph).face })` talks while sad.
 - **Head FX:** `fx: { sweat, anger, question, exclaim, sparkle, heart, zzz }` (0 = off; sweat is also its slide phase). These are camera-facing sprites around the head. Emotions bring their own: shock adds "!", furious adds the anger mark, confused adds "?".
 - **A design's face:** `face: { style }` with a `FaceStyle`:
-  - eye kind: `anime`, `lidded` or `dot`, with layout and iris colour;
+  - eye kind: `lidded` (a dark half disc under a lid line) or `dot` (ink ovals), with its layout;
   - brow: taper or arc;
   - mouth: size, line colour, and `grow` as it opens;
-  - optional always-on blush;
-  - `bias` for a quirk.
+  - `blush`: where and how the state's blush is drawn;
+  - `bias` for a quirk;
+  - `under` and `over`: fixed drawings of this character below and above the features (a beard, glasses).
 
-  The old `face: { draw }` path still works; chibi uses it.
+  A design can also give `face: { draw }`, any 2D drawing of its own, instead of a style. Brows over the hair (below) need a style.
 
 ## The hair engine (`hair3d.ts`)
 
-One data spec builds any hairstyle on any head, sized by the head radius. Add it as a part: `parts: [hairPart(spec)]`.
+One data spec builds any hairstyle on any head, sized by the head radius. Add it as a part: `parts: [hairPart(spec)]`. The Ricks wardrobe writes the spec for you (`hair: { color, style, cut }`, in the wardrobe section); write one by hand only for a new shape.
 
 ```ts
-hairPart({ color: "#6b3f2a", tips: "#e8875a",
-  cap: { hairline: 0.3, bangs: 4, depth: 0.24, part: 0 },   // forehead height, bang points, how far they drop, side part -1..1
-  sides: { len: 0.9 },                                      // curtains past the cheeks
-  back: "bob",                                              // short | bob | long (backLen sets the long length)
-  extras: [{ kind: "curl" }, { kind: "ponytail", len: 2 }] })
+hairPart({ color: "#2a2422", shade: 0.83,
+  cap: { edge: [[0, 0.56], [36, 0.48], [46, 0.3], [62, -0.02], [84, -0.17], [130, -0.34], [180, -0.47]], round: 4,
+         bumps: [[0, 60, 38, 0.24, -1]], lean: [0, 0.14], over: 0.35 },
+  strokes: [{ at: [[-26, 58], [-8, 68], [18, 66]], w: 0.05 }],
+  back: "short",                                            // short | bob | long (backLen sets the long length)
+  extras: [{ kind: "ponytail", len: 2 }] })
 ```
 
-- **The cap** covers the skull. Its lower edge runs from the hairline and bang points at the front, down beside the face (`sideY`), to the nape (`napeY`), so the back of the head is never bald. `bangs: 0` is a straight fringe; `volume` and `wide` size the shell.
-- **Extras:** `ponytail`, `twintails`, `buns`, `bun` (top), `braid`, `sidelock`, `curl`, `ahoge`, `spikes`. `tips` colours the ends of every hanging piece.
+The reference tells its people apart by the FRONT of the hair: a drawn hairline at brow level, a piece beside the face, a shape on top, a few lines on it. The spec has a field for each. All are plain data.
+
+- **`cap.edge`**: the hairline all round the head, as `[degrees round the head, height in R]` points joined by straight lines (0 = front centre, 90 = the side, 180 = the back). Give only 0..180 and it is mirrored; give negative angles too for a hairline that differs left and right (a sweep, a side part). `round` rounds the corners in degrees (0 = sharp teeth). `edgeAt(edge, round, deg)` reads it back. The back of the head is never bald: the line runs on to the nape.
+- **The hair lies flat on the head at its edge** (`cap.hug`, default 0.3 R): the shell sits on the skull at the hairline and rises to its full size (`volume`, `wide`) over that distance. A lip standing off the skin hid the brows from the side and read as a helmet.
+- **`cap.bumps`**: raised shapes on the cap, `[yaw, pitch up, radius (all degrees), height in R, sharp]`. `sharp` 0 is a round lump, 1 is a point, -1 is a flat-topped block (a quiff). Where shapes overlap the highest wins, so many small ones read as curls or tufts. `cap.lean` pushes every raised point sideways and forward. The shapes fade to nothing at the hairline unless `cap.over` keeps a share of them there (0 = none, 1 = all: curls that hang over the forehead). They are ignored under a hat.
+- **`strokes`**: lines drawn on the cap (strands, a part line, comb lines): `at` is a list of `[yaw, pitch]` points, `w` the width in R (default 0.07), `color` defaults to the ink line. A lighter hair colour and a wide `w` make a sheen band. The lines follow the raised shapes and taper at both ends.
+- **The hairline is inked.** A stroke 0.07 R deep, centred on the hair's own edge, follows it all round (per-segment quads plus a disc at every point, so sharp teeth leave no holes). Under a hat it stops at the hat's edge.
+- **Brows are drawn over the hair.** When the design's face has a `style`, the brows are drawn a second time on the hair shell's own front and over the hairline's ink line, each pose, with a lighter rim so they read on dark hair and where they cross that line (without it the line swallows a brow: both are the ink colour). So the hairline can sit at brow level and a raised brow lies on the hair, as the reference draws it. Check with `?p=brows`.
+- **Keep the eyes clear.** A shock eye tops out at 0.23 R, so over the eyes (-30 to 30 degrees) the hairline stays at 0.3 R or higher (`HAIR_EYE_CLEAR`). `wardrobe_check` holds every Ricks cut to it.
+- **`shade`**: the hair's shadow step (0.83 on the Ricks build: a middle band in `shadeOf`, softer than clothes).
+- **`sides`**: side curtains down past the cheeks (`len`, `width`, `flare`). **`back`**: `short` (the cap only), `bob` (the cap reaches low) or `long` (a sheet down the back, `backLen`).
+- **Extras:** `ponytail`, `twintails`, `buns`, `bun` (top), `braid`, `sidelock`, `spikes`, `tuft` (a teardrop standing on the crown: `size`, `lean`; kept out of the ground scan).
 - **Hanging pieces** (tails, braids, long backs, side locks) fall toward world-down from the head's own rotation, so hair hangs right when the character nods, leans, lies or falls.
 - **Motion:** the pose channels `hairSway` (−1..1, swing sideways) and `hairLift` (0..1, rises on a jump or a fall) move them. Both blend in `mix3`. They are pure functions of the pose with no springs, so render chunks agree; key them with the action (a turn, a landing).
-- **Ricks and sticker use it.** `stickerDesign({ style })` maps its seven styles to specs, or takes `hairSpec` for a custom one.
 
 ## The standard design: `ricksDesign` (Ricks Clips, 3.5 heads)
 
@@ -186,21 +196,7 @@ Use `ricksDesign` unless a film asks for another look. It replaced the old `bean
 
 `ricksDesign(r)` matches the measured Ricks Clips characters (`references/reports/characters.md`). Adults stand **3.5 heads tall** (head 0.5 m, 1.75 m), `build: "stout"` is the same height and wider, `build: "slim"` is narrower (0.6 head widths), and `build: "kid"` is 2.85 heads. The body is a capsule: straight sides, a flat bottom with round corners (not an oval, not an egg: Faizal 2026-11-26), round shoulders that end behind the head. Options: `skin`, `top`, `pants`, `shoes`, `hair`, `hat`, `face`, `wear`, `outfit`, `detail` (all in the wardrobe section below) and `skeptic` (the facing-side brow sits higher). Faces: `neutral` (lidded deadpan, the default), `stern`, `smug`, `smile`, `grin`, `laugh`, `sad`, `nervous` and `shock`. Check the height with `?p=ricksdbg`.
 
-## The sticker-chibi build (PARKED, not in use)
-
-Faizal dropped chibi characters on 2026-11-25. `chibiDesign` and `stickerDesign` now live in `parked/designs_parked.ts` (with `parked/chibi.ts`). Import them from there only if he asks for them again. The notes below are kept for that case.
-
-Sticker options added in look pass 2: `ahoge`, `spots` (lighter hair spots, on by default), hair `sides.flare`, `curl`/`ahoge` `size`. `build: "sticker"` (2.5 heads) gets bigger eyes. The last three cells of the sheet's row 2 show the short build.
-
-`stickerDesign(s)` is the complete figure by default: **4.5 heads** to the hair top (check with `?p=stickerdbg`), with a wide soft-square head, big eyes set low with a heavy lash flick, flat blush with red ticks, a tiny red mouth that opens huge and a heavy dark-violet line.
-- **Outfit:** `outfit: "robe"` (the default) is a tunic with sloped shoulders, bell sleeves, dark cuffs, a scarf drape, a sash and a long A-line skirt with a button line. `outfit: "suit"` is a jacket with lapels and a tie over trousers.
-- **Build:** `build: "sticker"` is the 2.5-head crop look.
-- **Options:** `hair`, `tips`, `eye`, `top`, `accent`, `skirt`, `cuffs`, `sash`, `tie`, `pants`, `shoes`, `skin`, `style: "bob" | "spiky" | "buns"` and `curl`.
-- **Faces:** `neutral`, `smile`, `grin`, `laugh`, `smug`, `stern`, `sad`, `nervous` and `shock`.
-- **Hands:** open and flat hands have fingers.
-- **Skirt limit:** a front thigh can poke out of the skirt in kneel and kick.
-
-### Engine: skirts and bell sleeves (any design)
+## Skirts and bell sleeves (any design)
 
 - `Design.skirt = { color, waist, hem, flare, depth?, tex? }` adds a long skirt or robe. It is a surface swept around both legs and rebuilt every pose, so it swings in a walk and drapes over the knees when seated.
   - `waist` is the top, in metres above the hip joint.
@@ -226,7 +222,7 @@ Copy `ricksDesign` and change these:
    - `hand` colours the hands (an ink dot);
    - `line` is the outline colour.
 3. **`head.deform(p, R)`:** reshapes the head sphere into the skull, such as a bean or a pointed chin. Turn the ears off with `ears: false`.
-4. **`face.draw(g, pose)`:** a 2D canvas drawing in head radii, with the origin at the head centre and +y down. Any 2D face code works; scale it into that unit. The chibi wraps `drawChibiFace` this way. Change `face.bounds` if the face spans more or less of the head.
+4. **`face.style`** (a `FaceStyle`, as `ricksDesign` does), or **`face.draw(g, pose)`:** a 2D canvas drawing in head radii, with the origin at the head centre and +y down. Any 2D face code works; scale it into that unit. Change `face.bounds` if the face spans more or less of the head.
 5. **`torsoFront(g, body)`:** an optional drawing for the clothes front (lapels, tie, logo), in metres from the shoulder centre.
 6. **`parts`:** hair, hats and accessories, as `{ socket: "head" | "chest" | ..., build: (kit) => Object3D }`.
    - Build from `kit.inked(geometry, kit.toon(colour))`, so they get the same flat shade and ink.
@@ -267,7 +263,7 @@ Turn a character through a full circle and measure every edge, instead of judgin
 
 ```bash
 cd templates/engine
-python3 scripts/spin_check.py out/spin builds hair hats outfits roles faces   # all 65 pieces, about 25 minutes
+python3 scripts/spin_check.py out/spin builds hair cuts hatcuts hats outfits roles faces   # all 89 pieces, 25 to 45 minutes
 python3 scripts/spin_check.py out/spin hats:4 hair:3                          # picked rows of a set
 ```
 
@@ -300,18 +296,19 @@ Left as it is (known, not fixed):
 - From more than 15 degrees below, the line under the head thins again.
 - A low camera on a character within about 0.5 m of a wall can sink the chest into the wall.
 - Small gaps on spiky hair (8,500 px), the cap (3,600) and the mortarboard (3,900).
+- The sheen band on the hair has no outline by design; the checker counts its edges as bare (about 4,500 px a head). The tuft has no line where it meets the hair (like the bun). After the hair rebuild of 2026-11-26 (all 74 hair, hat, face and role pieces swept) nothing else got worse, except the headband against the hair (25,400 to 35,300 px: more hair sits under it now).
 - From about 12 degrees above, a pale strip shows under the brim of the bowler, top hat, sun hat and cowboy hat. It is forehead skin, not a gap (read in the flat-colour render of the bowler): the brim ring, 4 px of forehead, then a thin dark line on the face. It is in the renders from before the rings too. Where that thin line comes from was not traced.
 
 ## Status (2026-11-26)
 
-- **Built:** the engine, about 60 poses, the cycles, three one-shot moves (stumble, knee fall, faceplant), and the default design, ricks (chibi, tall and sticker are parked), the face engine, the hair engine and the wardrobe. Tested on the sheets and in one film render (above).
+- **Built:** the engine, about 60 poses, the cycles, three one-shot moves (stumble, knee fall, faceplant), and the default design, ricks (the chibi and sticker designs were removed 2026-11-26; they are in git history), the face engine, the hair engine and the wardrobe. Tested on the sheets and in one film render (above).
 - **Not yet used in a published film.** Expect more fixes from the first one. The stumble has been through one film test in the sandbox, which found a sideways foot slide the test sheet had not measured (fixed).
 - **Known gaps:**
   - Lying face-down needs a camera clear of the head.
   - There is no back-of-head face drawing.
-  - Hands are mittens with no fingers on chibi and Ricks (sticker has fingers).
+  - Hands are mittens with no fingers.
   - Hair sway is pose-driven, not physics: on a high `hairLift` a twintail can stick out flat.
-  - The robe skirt lets a thigh poke through in kneel and kick.
+  - A long skirt lets a thigh poke through in kneel and kick.
 
 ## Face acting (`acting3d.ts`, 2026-11-25)
 
@@ -339,9 +336,16 @@ Clothes, hats, hair and face extras for the Ricks build. Measured study: `~/Soci
 - **`outfit`**: `kind` = `shirt` (default), `overalls`, `apron`, `coat`, `suit`, `hoodie`, `vest`, `hivis`, `dress`; `color` (the garment), `accent`, `pattern: "dots" | "check"`, `seed`. Drawn all round the body by `Design.torsoWrap` (x = metres round the body from the front centre, the seam on the spine).
 - **`detail`** (at most 5 marks per body, like the reference): `collar`, `buttons`, `belt`, `pocket`, `pen`, `tie`, `bowtie`, `badge`, `nametag`, `patch`, `zip`, `lanyard`, `logo`, `strings`, `stripes`, `hem`, and three carried things drawn round the body: `bag`, `toolbelt`, `backpack`.
 - **`hat`**: 16 kinds (`cap`, `beanie`, `bowler`, `hardhat`, `chef`, `police`, `tophat`, `crown`, `bucket`, `sunhat`, `mortarboard`, `headband`, `party`, `beret`, `visor`, `cowboy`). Hats sit low and the brows drop under them. Under a closed hat the hair above the hat's edge tucks inside the skull (`cap.top` in the hair engine).
-- **`hair`**: `{ color, style }`, 9 styles (`short`, `side`, `bob`, `long`, `bun`, `ponytail`, `pigtails`, `buns`, `spiky`). **`face`**: `glasses: "round" | "square" | "shades"`, `moustache`, `beard`. **`wear`**: `headset`, `earrings`.
-- **Role presets** (`designs3d.ts`): `ricksDesign(roleRicks("builder", seed))`. 16 roles: builder, chef, doctor, office, boss, police, farmer, mechanic, student, waiter, scientist, teacher, tourist, courier, shopper, artist. The role fixes the clothes; the seed picks skin, hair and temper.
-- **Self-check** (no browser): `node_modules/.bin/esbuild scripts/wardrobe_check.ts --bundle --platform=node --log-level=error | node`. It checks: at most 5 marks, the same seed gives the same person, no clothes line stroked without a width (that painted a body black), brows clear of every hat, and no preset rebuilds the reference's own character.
+- **`hair`**: `{ color, style, cut, spec }`. Any style goes with any cut.
+  - `style` is the back and what is tied up, 9 kinds: `short`, `side`, `bob`, `long`, `bun`, `ponytail`, `pigtails`, `buns`, `spiky`.
+  - `cut` is what you see from the front, 10 kinds: `plain`, `sweep`, `part`, `fringe`, `curtains`, `crop`, `quiff`, `tousled`, `curly`, `tuft`. Each has its own hairline at brow level, its own piece beside the face (short, cut high, jagged, long or scalloped; the sweep differs left and right) and its own lines on the hair (a sheen band, strands, comb lines, swirls). Quiff (a flat-topped block), tousled, curly (a cloud wider than the head that hangs over the hairline) and tuft also change the outline of the head. With no `cut`, `side` gets `part` and the rest get `plain`.
+  - A bob or long style brings its own low side piece, whatever the cut.
+  - With any hat on, the cut loses what stands up (the tuft, the quiff, the curls) and its drawn lines. Under a low hat the front is plain, above the hat's edge, with a jagged piece at the temple and the nape showing. There are no bangs under a low hat: it leaves 0.06 R between its edge and the brows, and a hairline that touches a brow swallows it. The hats that sit high or open (headband, visor, beret, crown, party) keep the cut's own hairline (`&set=hatcuts`).
+  - `spec` lays any hair engine field over the built style: `hair: { color, cut: "plain", spec: { cap: { bumps: [[0, 60, 30, 0.2]] } } }`.
+  - Our characters only: red curls with round glasses is one of the reference's own heads. `roleRicks` never gives it and `wardrobe_check` fails on it.
+- **`face`**: `glasses: "round" | "square" | "shades"`, `moustache: true | "handlebar" | "walrus" | "brush" | "curl"`, `beard: true | "goatee" | "patch"` (the full beard has a rough lower edge), `stubble: true` (dots on a bare scalp, for a character with no hair; drawn on the face, so it shows from the front and 3/4 only). **`wear`**: `headset`, `earrings`, `pencil` (through a `bun`), `sunglasses` (pushed up on the hair; they sit at a fixed 1.22 R, so use a flat cut, not quiff, tousled or curly).
+- **Role presets** (`designs3d.ts`): `ricksDesign(roleRicks("builder", seed))`. 16 roles: builder, chef, doctor, office, boss, police, farmer, mechanic, student, waiter, scientist, teacher, tourist, courier, shopper, artist. The role fixes the clothes; the seed picks skin, hair (colour, style and cut) and temper. The cut has its own pick, so a seed's style is the same as before the cuts were added.
+- **Self-check** (no browser): `node_modules/.bin/esbuild scripts/wardrobe_check.ts --bundle --platform=node --log-level=error | node`. It checks: at most 5 marks, the same seed gives the same person, no clothes line stroked without a width (that painted a body black), brows clear of every hat, every hair cut clear of the eyes, and no preset rebuilds the reference's own character.
 - **Hat building rules** (each one fixed a real fault): a thin brim is a flattened ball (`disc`), and every cylinder is welded (`cyl`), because a bold ink hull splits on hard edges into stray lines; a crown must be wider than the skull at its base, or the head shows between brim and crown; a closed hat must rise above the crown of the head.
 - **Our characters only.** Never overalls + a plaid patch + a red panelled cap on one figure (their character). Head covers (hijab, turban, headscarf) are not built yet.
 - Known limits: a seated short skirt reads as a wide ring; the visor band sinks a little into the hair; hair shows between the points of the crown; outfits are checked standing, crossArms and sit only.
@@ -358,4 +362,4 @@ Design fields in `toon3d.ts` that make a 3D model read as a drawn card:
 - **A hull only outlines a silhouette.** It draws no line along an open edge (a skirt hem), where a piece sits on another (a hat on the head) or where two pieces meet (a hat band on its crown). Those edges need their own ink: the hairline has a strip (`hair3d.ts`), every hat edge a ring (`line()` in `hatPart`), the skirt hem a tube rebuilt each pose (`hemGeo` in `toon3d.ts`). A new piece that sits on the head or body needs the same.
 - **A hull must be a closed shell.** Where a piece is open (the hair cap at the hairline, a strand's two ends) a ray leaves through the opening, meets no far side, and the outline lifts off as a loose arc from behind. `closedShell(geo, apex?)` returns a copy with every open edge closed by a fan: give it to the hull only (`hull.geometry = closedShell(shell, centre)`), or to fill and hull when the open end itself shows as a dark hole (strands). Not for a piece whose vertices move each pose (the skirt): the copy would not follow.
 - `deform` welds the normals of doubled seam vertices. Any new geometry that gets an ink hull after `computeVertexNormals` needs `weldNormals`, or the outline cracks along the seam.
-- Known limits: an arm behind the back can show over the torso near its edge, and in 3/4 views the far shoulder shows as a small ink dot on the torso's edge (both come from the depth push); the depth push held in the film test with lens blur and AO on. The hairline is an open edge on the hair shell with an ink strip under it (2026-11-26): it replaced the tucked flap, whose edge followed the mesh rows and looked cracked from the side and back at film size. This changes the look: the fringe no longer stands off the forehead as a flap, so it reads flatter on every design. Under a closed hat the strip stops at the hat edge.
+- Known limits: an arm behind the back can show over the torso near its edge, and in 3/4 views the far shoulder shows as a small ink dot on the torso's edge (both come from the depth push); the depth push held in the film test with lens blur and AO on. The hairline is an open edge on the hair shell with an ink stroke along it (2026-11-26): it replaced the tucked flap, whose edge followed the mesh rows and looked cracked from the side and back at film size. The hair lies flat on the skull at that edge. Under a closed hat the stroke stops at the hat edge.

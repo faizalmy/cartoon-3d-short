@@ -1,13 +1,13 @@
 // toon3d test sheet (cartoon-3d-short skill, 2026-11-25). All on ricksDesign, the default:
 // ?p=ricks (turntable, cast, 12 poses) | ?p=turn (turntables) | ?p=poses (every preset at 3/4) | ?p=loop (64-frame motion grid) | ?p=walk (walk cycle, 4 views, foot slide) | ?p=move (stumble, knee fall, faceplant: side and front frame runs) | ?p=spin (360 check: 24 angles x 3 camera heights) | ?p=designs (adult, stout, kid)
-// ?p=faces (emotions) | ?p=ricksdbg (heads tall). Parked pages (chibi and sticker, not in use): ?p=sticker | ?p=stickerdbg | ?p=hair
+// ?p=faces (emotions) | ?p=brows (brows over the hair) | ?p=acting | ?p=temper (resting faces) | ?p=wardrobe (outfits, hats, hair, cuts, hatcuts, faces, roles) | ?p=ricksdbg (heads tall)
 import * as THREE from "three";
 import { buildCharacter, Character, Pose3, mix3, layer3 } from "../src/videos/bank/toon3d/toon3d";
 import { POSES3, PoseName3, cycles3, act3, strideOf, moves3, place3 } from "../src/videos/bank/toon3d/poses3d";
 import { ricksDesign, Ricks, TEMPERS, ROLES, Role, roleRicks } from "../src/videos/bank/toon3d/designs3d";
 import { perform, chatter, blink, eyes, MOUTHS } from "../src/videos/bank/toon3d/acting3d";
 import { resolveFace } from "../src/videos/bank/toon3d/face3d";
-import { stickerDesign, Sticker } from "../src/videos/bank/toon3d/parked/designs_parked";
+import { HAIR_CUTS } from "../src/videos/bank/toon3d/wardrobe3d";
 
 const OFFICIAL: Ricks = { top: "#3f8f86", pants: "#3d4440", hair: { color: "#5a3b2a", style: "side" }, detail: ["collar", "buttons"], skeptic: true };
 const WORKER: Ricks = { skin: "#f5c9a0", top: "#c9473f", pants: "#34405a", hat: { color: "#f2c240", kind: "hardhat" }, detail: ["belt"] };
@@ -44,12 +44,21 @@ const SETS: Record<string, [string, Ricks][]> = {
   ],
   hats: HATS.map(([kind, color, accent]) => [kind, { ...BASE, hat: { kind: kind as any, color, accent, badge: kind === "cap" } }]),
   hair: (["short", "side", "bob", "long", "bun", "ponytail", "pigtails", "buns", "spiky"] as const).map((style) => [style, { ...BASE, hair: { color: "#5a3b2a", style } }]),
+  // sample colours of our own: no row repeats a reference head's cut-and-colour pair
+  cuts: HAIR_CUTS.map((cut) => [cut, { ...BASE, hair: { color: ({ curly: "#3a2a22", quiff: "#c9a25a", tousled: "#8a8a8a", crop: "#7a4a2a", tuft: "#2a2422" } as Record<string, string>)[cut] ?? "#5a3b2a", cut } }]),
+  // the hats that sit high or open keep the cut's hairline (not the plain front a low hat gets): one cut under each
+  hatcuts: ([["headband", "fringe"], ["visor", "sweep"], ["beret", "curtains"], ["crown", "part"], ["party", "tousled"]] as const).map(([kind, cut]) => [`${kind} + ${cut}`, { ...BASE, hair: { color: "#5a3b2a", cut }, hat: { kind, color: HATS.find((h) => h[0] === kind)![1], accent: HATS.find((h) => h[0] === kind)![2] } }]),
   roles: (Object.keys(ROLES) as Role[]).map((role, i) => [role, roleRicks(role, i)]),
   builds: (["adult", "stout", "slim", "kid"] as const).map((b) => [b, { ...BASE, build: b === "adult" ? undefined : b }]),
   faces: [
     ["round glasses", { ...BASE, face: { glasses: "round" } }], ["square glasses", { ...BASE, face: { glasses: "square" } }], ["shades", { ...BASE, face: { glasses: "shades" } }],
     ["moustache", { ...BASE, face: { moustache: true } }], ["beard", { ...BASE, face: { beard: true, moustache: true } }], ["headset", { ...BASE, wear: ["headset"] }],
     ["earrings + bun", { ...BASE, hair: { color: "#3a2a22", style: "bun" }, wear: ["earrings"] }], ["cap + hair + glasses", { ...BASE, hat: { kind: "cap", color: "#2f6f8f" }, face: { glasses: "round" } }], ["beanie + beard", { ...BASE, hat: { kind: "beanie", color: "#5a6a4a" }, face: { beard: true } }],
+    ["handlebar", { ...BASE, hair: { color: "#3a2a22", cut: "part" }, face: { moustache: "handlebar" } }], ["walrus", { ...BASE, hair: { color: "#8a8a8a", cut: "crop" }, face: { moustache: "walrus" } }],
+    ["brush + goatee", { ...BASE, hair: { color: "#2a2422", cut: "sweep" }, face: { moustache: "brush", beard: "goatee" } }],
+    ["curl + patch", { ...BASE, hair: { color: "#c9a25a", cut: "sweep" }, face: { moustache: "curl", beard: "patch" } }], ["stubble", { ...BASE, hair: undefined, face: { stubble: true } }],
+    ["bun + pencil", { ...BASE, hair: { color: "#5a3b2a", style: "bun", cut: "part" }, wear: ["pencil"] }], ["sunglasses up", { ...BASE, hair: { color: "#2a2422", cut: "sweep" }, wear: ["sunglasses"] }],
+    ["beanie + hair", { ...BASE, hair: { color: "#7a4a2a", cut: "fringe" }, hat: { kind: "beanie", color: "#3f6fd0" } }], ["police + hair", { ...BASE, hair: { color: "#3a2a22", cut: "sweep" }, hat: { kind: "police", color: "#2a3a5c" } }],
   ],
 };
 const DESIGNS: [string, () => Character][] = [["adult", () => buildCharacter(ricksDesign(OFFICIAL))], ["stout", () => buildCharacter(ricksDesign(NOTE))], ["kid", () => buildCharacter(ricksDesign({ skin: "#ecd0b6", top: "#f08a2c", pants: "#3b5b9a", build: "kid", hat: { color: "#e2453c", kind: "beanie" } }))]];
@@ -63,13 +72,13 @@ const cell = (x: number, y: number, name?: string) => { g.drawImage(r.domElement
 const p = new URLSearchParams(location.search).get("p") ?? "turn";
 
 if (p === "wardrobe") {
-  // one row per piece: six angles and two hard poses. ?set=outfits|hats|hair|faces, ?a=&b= picks the rows (3 rows per window at k=2), ?z=1 frames the upper body, ?z=2 the head, ?set=roles shows the role presets
+  // one row per piece: six angles, two hard poses and two lying poses (columns 8 and 9, shot from further back so the head stays in frame). ?set=outfits|hats|hair|faces, ?a=&b= picks the rows (3 rows per window at k=2), ?z=1 frames the upper body, ?z=2 the head, ?e=shock sets the face, ?set=roles shows the role presets
   const SET = SETS[Q.get("set") ?? "outfits"], Z = Q.get("z") === "1", rows = SET.slice(+(Q.get("a") ?? 0), +(Q.get("b") ?? SET.length));
-  const allCols: [string, number, Pose3][] = [["0°", 0, {}], ["45°", 45, {}], ["90°", 90, {}], ["135°", 135, {}], ["180°", 180, {}], ["315°", 315, {}], ["crossArms", 20, POSES3.crossArms], ["sit", 20, POSES3.sit]];
-  const cols = allCols.filter((_, i) => !Q.get("c") || Q.get("c")!.split(",").includes(String(i))); // ?c=0,3 keeps only those columns
+  const allCols: [string, number, Pose3][] = [["0°", 0, {}], ["45°", 45, {}], ["90°", 90, {}], ["135°", 135, {}], ["180°", 180, {}], ["315°", 315, {}], ["crossArms", 20, POSES3.crossArms], ["sit", 20, POSES3.sit], ["lie", 60, POSES3.lie], ["lieFront", 60, POSES3.lieFront]];
+  const cols = allCols.filter((_, i) => Q.get("c") ? Q.get("c")!.split(",").includes(String(i)) : i < 8); // ?c=0,3 keeps only those columns; the lying poses (8, 9) show only when asked for
   out.width = CW * cols.length; out.height = CH * rows.length;
-  rows.forEach(([name, spec], ri) => cols.forEach(([cn, yaw, pose], ci) => { const k = ch(spec); k.pose({ expr: "neutral", ...pose }); blob.position.set(0, 0.002, 0);
-    if (Q.get("z") === "2") shoot(yaw, 4, 2.7, 1.45); else if (Z) shoot(yaw, 4, 2.7, 1.12); else shoot(yaw); cell(ci * CW, ri * CH, ci ? cn : `${name}: ${cn}`); }));
+  rows.forEach(([name, spec], ri) => cols.forEach(([cn, yaw, pose], ci) => { const k = ch(spec); k.pose({ expr: Q.get("e") ?? "neutral", ...pose }); blob.position.set(0, 0.002, 0);
+    if (cn.startsWith("lie")) shoot(yaw, 14, 8.2, 0.3); else if (Q.get("z") === "2") shoot(yaw, 4, 2.7, 1.45); else if (Z) shoot(yaw, 4, 2.7, 1.12); else shoot(yaw); cell(ci * CW, ri * CH, ci ? cn : `${name}: ${cn}`); }));
 } else if (p === "wrapcal") {
   // calibration of Design.torsoWrap: red = front centre, blue = shoulder height, "F" right of centre (must read un-mirrored on screen right), green band round the waist, yellow = the back seam
   const yaws = [0, 45, 90, 135, 180, 225, 270, 315]; out.width = CW * 8; out.height = CH;
@@ -203,75 +212,27 @@ if (p === "ricks") {
   pick.forEach((n, i) => { k.pose({ ...(POSES3[n] as Pose3), prop: n === "carry" ? "box" : undefined, expr: n === "facepalm" ? "sad" : n === "cheer" ? "laugh" : n === "fallBack" ? "shock" : n === "crossArms" ? "smug" : "neutral" });
     shoot(28, 8, 5.4, 0.95); cell(i * CW, 2 * CH, n); });
 }
-if (p === "sticker") {
-  // our own cast in the sticker-chibi build: a turntable, three people x three beats, a face row, the 12 poses
-  const CAST: [string, Sticker][] = [
-    // one tight colour family per person (terracotta, deep blue, moss), on a warm white page
-    ["june", { hair: "#8a3f2c", tips: "#f6b26b", eye: "#c9762e", top: "#f3e3c8", accent: "#e2725b", skirt: "#b5533c", cuffs: "#5a2a22", pants: "#5a2a22", style: "bob", ahoge: true }],
-    ["pip", { hair: "#26375e", tips: "#8fd3e8", eye: "#3f8fc9", top: "#3f5fa8", tie: "#8fd3e8", pants: "#26375e", style: "spiky", outfit: "suit" }],
-    ["olive", { skin: "#f3dccb", hair: "#3f5a3a", tips: "#cfe08a", eye: "#5a9a4e", top: "#e9edd2", accent: "#cfe08a", skirt: "#6f9460", cuffs: "#2f4a36", pants: "#2f4a36", style: "buns" }],
-  ];
-  scene.background = new THREE.Color("#fdfbf6"); (ground.material as THREE.MeshBasicMaterial).color.set("#fdfbf6"); const BG = "#fdfbf6";
-  const mk = (s: Sticker) => () => buildCharacter(stickerDesign(s));
-  const pick: PoseName3[] = ["stand", "wave", "point", "facepalm", "crossArms", "sit", "kneel", "crouch", "fallBack", "kick", "carry", "cheer"];
-  const yaws = [0, 30, 60, 90, 135, 180, 225, 270, 315, 330, 345, 20];
-  const beats: [PoseName3, string][] = [["stand", "neutral"], ["point", "smug"], ["cheer", "laugh"]];
-  const walkF = [0, 0.25, 0.5];
-  const faces = ["neutral", "smile", "grin", "laugh", "smug", "stern", "sad", "nervous", "shock"];
-  out.width = CW * 12; out.height = CH * 4; g.fillStyle = BG; g.fillRect(0, 0, out.width, out.height);
-  let k = show("s0", mk(CAST[0][1])); k.pose({ expr: "neutral" });
-  yaws.forEach((yw, i) => { blob.position.set(0, 0.002, 0); shoot(yw, 6, 5.0, 0.85); cell(i * CW, 0, i ? `${yw}°` : `sticker: ${yw}°`); });
-  // the 2.5-head crop build of the same character, and a walk, in the last row slots are below
-  CAST.forEach(([n, s], ci) => { k = show("s" + ci, mk(s));
-    beats.forEach(([pn, ex], bi) => { k.pose({ ...(POSES3[pn] as Pose3), expr: ex }); shoot(24, 6, 5.0, 0.85); cell((ci * 3 + bi) * CW, CH, `${n}: ${ex}`); }); });
-  k = show("s0", mk(CAST[0][1]));
-  faces.forEach((ex, i) => { k.pose({ expr: ex, turn: i % 2 ? 12 : -8 }); shoot(i % 3 === 2 ? 25 : 8, 4, 2.0, 1.42); cell(i * CW, 2 * CH, ex); });
-  // the short build (2.5 heads) of the same three people
-  CAST.forEach(([n, s], ci) => { k = show("c" + ci, mk({ ...s, build: "sticker" })); k.pose({ ...(POSES3[(["stand", "wave", "cheer"] as const)[ci]] as Pose3), expr: ["smile", "grin", "laugh"][ci] }); shoot(18, 6, 5.0, 0.85); cell((9 + ci) * CW, CH, `${n}: short build`); });
-  k = show("sw", mk(CAST[0][1])); walkF.forEach((f, i) => { k.pose({ ...cycles3.walk(f), yaw: 70 }); shoot(10, 6, 5.0, 0.85); cell((9 + i) * CW, 2 * CH, `walk ${f}`); });
-  k = show("s1", mk(CAST[0][1])); // keep the walker out of the next row
-  k = show("s0", mk(CAST[0][1]));
-  pick.forEach((n, i) => { k.pose({ ...(POSES3[n] as Pose3), prop: n === "carry" ? "box" : undefined, expr: n === "facepalm" ? "sad" : n === "cheer" ? "laugh" : n === "fallBack" ? "shock" : n === "crossArms" ? "smug" : "neutral" });
-    shoot(28, 8, 5.0, 0.85); cell(i * CW, 3 * CH, n); });
-}
-if (p === "hair") {
-  // the hair engine: 12 hairstyles at 3/4 and from the back, then hanging and sway on long hair through poses
-  const base: Sticker = { hair: "#5b3a6a", tips: "#f2a65a", eye: "#3f7ab5", top: "#e9e2d0", accent: "#3f7ab5", skirt: "#6a8f5a", cuffs: "#3a2f3a", pants: "#4a4a6a", style: "bob" };
-  const HS: [string, Partial<Sticker>][] = [["bob", { style: "bob" }], ["spiky", { style: "spiky", hair: "#2e2a4a", tips: "#7fd6c2" }], ["buns", { style: "buns", hair: "#d99a4e", tips: "#f2d27a" }],
-    ["ponytail", { style: "ponytail", hair: "#b8452e" }], ["twintails", { style: "twintails", hair: "#3a6ab0", tips: "#a8e0f0" }], ["long", { style: "long", hair: "#1e1c26" }],
-    ["braid", { style: "braid", hair: "#c9a24e" }], ["straight fringe", { style: "bob", hair: "#2a2a2a", tips: undefined, hairSpec: { cap: { cover: 0.72, hairline: 0.38, arch: 0.15, bangs: 0, wide: 1.06 } } }],
-    ["side part long", { style: "long", hair: "#7a4630", hairSpec: { cap: { cover: 0.62, hairline: 0.3, arch: 0.3, bangs: 3, depth: 0.2, part: 1, wide: 1.06 } } }],
-    ["top bun", { style: "bob", hair: "#4a2e24", hairSpec: { back: "short", sides: undefined, extras: [{ kind: "bun" }] } }],
-    ["ahoge + locks", { style: "bob", hair: "#e0c060", tips: "#f08a6a", hairSpec: { back: "short", sides: undefined, extras: [{ kind: "ahoge" }, { kind: "sidelock", side: -1 }, { kind: "sidelock", side: 1 }] } }],
-    ["curl + twintails", { style: "twintails", hair: "#e67fb0", tips: "#ffffff", curl: true }]];
-  out.width = CW * 12; out.height = CH * 3; g.fillStyle = "#c9dbe6"; g.fillRect(0, 0, out.width, out.height);
-  HS.forEach(([n, o], i) => { const k = show("h" + i, () => buildCharacter(stickerDesign({ ...base, ...o }))); k.pose({ expr: "smile" });
-    shoot(35, 4, 2.4, 1.3); cell(i * CW, 0, n); shoot(160, 6, 2.4, 1.3); cell(i * CW, CH, n + " back"); });
-  // hanging: the pieces fall toward world-down from the head's rotation; sway and lift are pose channels
-  const k = show("hang", () => buildCharacter(stickerDesign({ ...base, style: "twintails", hair: "#3a6ab0", tips: "#a8e0f0", hairSpec: { back: "long", backLen: 2.0 } })));
-  const HP: [string, Pose3][] = [["stand", {}], ["nod 35", { nod: 35 }], ["lean 45", { lean: 45, nod: 10 }], ["tilt 25", { tilt: 25 }], ["sway -1", { hairSway: -1 }], ["sway +1", { hairSway: 1 }],
-    ["jump + lift", { ...cycles3.jump(0.5, k), hairLift: 1 }], ["fallBack", POSES3.fallBack as Pose3], ["sit", POSES3.sit as Pose3], ["lie", (POSES3 as any).lie ?? { pitch: -90 }],
-    ["walk 0.25", { ...cycles3.walk(0.25), hairSway: Math.sin(0.25 * 2 * Math.PI) * 0.5, yaw: 60 }], ["cheer", { ...(POSES3.cheer as Pose3), expr: "joy" }]];
-  HP.forEach(([n, ps], i) => { k.pose({ expr: "smile", ...ps }); shoot(i < 6 ? 30 : 40, 6, 5.0, 0.85); cell(i * CW, 2 * CH, n); });
-}
 if (p === "faces") {
-  // the face engine: 24 emotions with their head FX on two styles, a blend strip, talk over an emotion, film-size faces
+  // the face engine: 24 emotions with their head FX, a blend strip, talk over an emotion, film-size faces
   const EM = ["neutral", "happy", "smile", "grin", "laugh", "joy", "smug", "wink", "cheeky", "sad", "cry", "sob",
     "angry", "furious", "shock", "scared", "nervous", "embarrassed", "love", "starstruck", "confused", "sleepy", "disgust", "gloomy"];
-  const ST: Sticker = { hair: "#7a4630", tips: "#f08a6a", eye: "#4f9a5e", top: "#e8b84a", accent: "#c75b3a", skirt: "#3f7f86", cuffs: "#4a2a24", pants: "#4a4a6a", style: "bob", curl: true };
   const RK: Ricks = { top: "#3f8f86", pants: "#3d4440", hair: { color: "#5a3b2a", style: "side" }, detail: ["collar", "buttons"] };
-  out.width = CW * 12; out.height = CH * 5; g.fillStyle = "#c9dbe6"; g.fillRect(0, 0, out.width, out.height);
-  const st = show("fs", () => buildCharacter(stickerDesign(ST)));
-  EM.forEach((e, i) => { st.pose({ expr: e, turn: 10 }); shoot(14, 3, 1.75, 1.42); cell((i % 12) * CW, Math.floor(i / 12) * CH, e); });
-  const rk = show("fr", () => buildCharacter(ricksDesign(RK)));
-  EM.forEach((e, i) => { rk.pose({ expr: e, turn: 10 }); shoot(14, 3, 2.0, 1.52); cell((i % 12) * CW, (2 + Math.floor(i / 12)) * CH, e); });
-  // row 5: blend neutral -> shock, talk over grin and over sad, then film-size (a 1080x1920 medium shot at 1/3 scale)
-  const st2 = show("fs", () => buildCharacter(stickerDesign(ST)));
-  [0, 0.25, 0.5, 0.75, 1].forEach((t, i) => { st2.pose(mix3({ expr: "neutral" }, { expr: "shock" }, t, st2)); shoot(14, 3, 1.75, 1.42); cell(i * CW, 4 * CH, `blend ${t}`); });
-  [["grin", 0.1], ["sad", 0.3]].forEach(([e, ph], i) => { st2.pose(layer3({ expr: e as string }, { face: cycles3.talk(ph as number).face })); shoot(14, 3, 1.75, 1.42); cell((5 + i) * CW, 4 * CH, `${e} + talk`); });
-  ([["sticker", st2, 0, 1.0], ["sticker 3/4", st2, 35, 1.0], ["ricks", show("fr", () => buildCharacter(ricksDesign(RK))), 0, 1.05], ["ricks 3/4", null, 35, 1.05]] as const).forEach(([n, ch0, yw, ty], i) => {
-    const ch1 = ch0 ?? show("fr", () => buildCharacter(ricksDesign(RK))); if (ch0) show(n.startsWith("sticker") ? "fs" : "fr", () => ch0);
-    ch1.pose({ expr: i % 2 ? "laugh" : "smug" }); shoot(yw, 4, 3.2, ty); cell((7 + i) * CW, 4 * CH, `${n} film size`); });
+  out.width = CW * 12; out.height = CH * 3; g.fillStyle = "#c9dbe6"; g.fillRect(0, 0, out.width, out.height);
+  const rk = ch(RK);
+  EM.forEach((e, i) => { rk.pose({ expr: e, turn: 10 }); shoot(14, 3, 2.0, 1.52); cell((i % 12) * CW, Math.floor(i / 12) * CH, e); });
+  // row 3: blend neutral -> shock, talk over grin and over sad, then film size (a 1080x1920 medium shot at 1/3 scale)
+  [0, 0.25, 0.5, 0.75, 1].forEach((t, i) => { rk.pose(mix3({ expr: "neutral" }, { expr: "shock" }, t, rk)); shoot(14, 3, 2.0, 1.52); cell(i * CW, 2 * CH, `blend ${t}`); });
+  [["grin", 0.1], ["sad", 0.3]].forEach(([e, ph], i) => { rk.pose(layer3({ expr: e as string }, { face: cycles3.talk(ph as number).face })); shoot(14, 3, 2.0, 1.52); cell((5 + i) * CW, 2 * CH, `${e} + talk`); });
+  ([["film size", 0], ["film size 3/4", 35]] as const).forEach(([n, yw], i) => { rk.pose({ expr: i ? "laugh" : "smug" }); shoot(yw, 4, 3.2, 1.05); cell((7 + i) * CW, 2 * CH, n); });
+}
+if (p === "brows") {
+  // brows over the hair: three faces x two hair colours, from the front to the side and from a high camera. Pass: whole brows everywhere, no step where
+  // a brow crosses the hairline, nothing doubled at the head's outline. ?cut= picks the cut
+  const cut = (Q.get("cut") ?? "plain") as any, views: [number, number][] = [[0, 4], [30, 4], [45, 4], [60, 4], [90, 4], [45, 30], [0, -15], [180, 4]];
+  const rows: [string, string][] = [["neutral", "#5a3b2a"], ["curious", "#5a3b2a"], ["shock", "#5a3b2a"], ["neutral", "#2a2422"], ["curious", "#2a2422"], ["shock", "#c9a25a"]];
+  out.width = CW * views.length; out.height = CH * rows.length;
+  rows.forEach(([e, color], ri) => { const k = ch({ ...BASE, hair: { color, cut } }); k.pose({ expr: e });
+    views.forEach(([yaw, pt], ci) => { shoot(yaw, pt, 2.7, 1.45); cell(ci * CW, ri * CH, `${e} ${yaw}° / ${pt}°`); }); });
 }
 if (p === "acting") {
   // one character, 129 frames at 30 fps, one cell per frame: slice the grid and join with ffmpeg
@@ -298,12 +259,6 @@ if (p === "temper") { // each resting face across 12 emotions, extremes included
   const EM = ["neutral", "smile", "grin", "laugh", "smug", "sad", "angry", "furious", "shock", "scared", "sleepy", "wink"], TS = [undefined, ...Object.keys(TEMPERS)] as (keyof typeof TEMPERS | undefined)[];
   out.width = CW * 12; out.height = CH * TS.length; g.fillStyle = "#c9dbe6"; g.fillRect(0, 0, out.width, out.height);
   TS.forEach((t, ri) => { const k = ch({ ...OFFICIAL, skeptic: false, temper: t }); EM.forEach((e, i) => { k.pose({ expr: e, turn: 10 }); shoot(14, 3, 2.0, 1.52); cell(i * CW, ri * CH, i ? e : `${t ?? "none"}: ${e}`); }); });
-}
-if (p === "stickerdbg") { // heads tall = hair top / (hair top - chin)
-  const lines = (["full", "sticker"] as const).map((b) => { const k = buildCharacter(stickerDesign({ hair: "#7a4630", eye: "#4f9a5e", top: "#e8b84a", pants: "#4a4a6a", style: "bob", build: b })); k.pose({});
-    const R = k.design.body.headR, hy = k.joints().head.y, top = hy + 1.12 * R, chin = hy - 0.9 * R;
-    return `${b}: hair top ${top.toFixed(3)} m, chin ${chin.toFixed(3)}, head ${(top - chin).toFixed(3)} m, ${(top / (top - chin)).toFixed(2)} heads`; });
-  document.body.innerHTML = "<pre id=o>" + lines.join("\n") + "</pre>";
 }
 if (p === "ricksdbg") { // head heights: total height / head height (head height = 2 x 0.93 R)
   const lines = (["adult", "stout", "kid"] as const).map((b) => { const k = buildCharacter(ricksDesign({ top: "#3f8f86", build: b })); k.pose({}); k.root.updateMatrixWorld(true);

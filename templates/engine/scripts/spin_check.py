@@ -9,7 +9,7 @@ camera heights and measures every edge:
 Parts filled with the line colour (ink limbs, hands, shoes) carry no outline on purpose and are skipped.
 
 usage (from the engine folder; needs numpy, scipy, pillow):
-  python3 scripts/spin_check.py out/spin builds hair hats outfits roles faces    # every piece
+  python3 scripts/spin_check.py out/spin builds hair cuts hatcuts hats outfits roles faces    # every piece
   python3 scripts/spin_check.py out/spin hats:2,5 hair:0                         # picked rows of a set
 Writes <out>/<set>-<i>-<name>.json, a marked picture of the worst cells (<...>.png: red = bare, yellow = thin, blue = gap)
 and prints one line per character. Standing pose only. It finds candidates: look at the picture before calling one a fault.
@@ -24,7 +24,7 @@ K, COLS, ROWS, PITCH = 1.5, 12, 6, [-12, 6, 32]
 CW, CH = int(360 * K), int(560 * K)
 HERE = os.path.dirname(os.path.abspath(__file__)); ENG = os.path.dirname(HERE)
 CHROME = os.environ.get("CHROME", "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome")
-SETN = {"builds": 4, "hair": 9, "hats": 16, "outfits": 11, "roles": 16, "faces": 9}
+SETN = {"builds": 4, "hair": 9, "cuts": 10, "hatcuts": 5, "hats": 16, "outfits": 11, "roles": 16, "faces": 18}
 
 
 def chrome(query, shot):

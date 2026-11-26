@@ -129,16 +129,16 @@ export const faceKey = (f: FaceState) => (Object.keys(FACE0) as (keyof FaceState
 // ---- styles ----
 export type FaceStyle = {
   ink: string; skin: string;
-  /** eyes: anime = white + coloured iris + lash; lidded = a dark half disc under a lid line (deadpan); dot = ink ovals */
-  eye: { kind: "anime" | "lidded" | "dot"; x: number; y: number; rx: number; ry: number; iris?: string; lash?: number; shockR?: number;
+  /** eyes: lidded = a dark half disc under a lid line (deadpan); dot = ink ovals */
+  eye: { kind: "lidded" | "dot"; x: number; y: number; rx: number; ry: number; lash?: number; shockR?: number;
     /** lidded eye: the lid line's half length in eye widths (default 1.28) */ lid?: number };
   brow: { x0: number; x1: number; y: number; w: number; taper?: boolean; arc?: boolean };
-  /** w = width at mouthWide 1; grows by (1 + mouthOpen x grow) as it opens (sticker mouths are tiny at rest, huge open) */
+  /** w = width at mouthWide 1; grows by (1 + mouthOpen x grow) as it opens */
   mouth: { x: number; y: number; w: number; h: number; line?: string; lw: number; inside: string; tongue: string; grow?: number };
   /** added to every face of this design (a quirk, e.g. one brow always higher) */
   bias?: Partial<Record<"browIn" | "browOut" | "browInR" | "browOutR" | "mouthSkew" | "mouthCurve" | "eyeOpen" | "lowerLid", number>>;
-  /** a blush the style always has (sticker); state.blush adds on top */
-  blush?: { x: number; y: number; rx: number; ry: number; color: string; ticks?: string; always?: boolean };
+  /** where and how state.blush is drawn (default: soft ovals under the eyes) */
+  blush?: { x: number; y: number; rx: number; ry: number; color: string };
   /** fixed drawings of this character on the face canvas: under = below the features (a beard), over = on top (glasses, a moustache) */
   under?: (g: CanvasRenderingContext2D) => void; over?: (g: CanvasRenderingContext2D) => void;
 };
@@ -151,12 +151,11 @@ export const drawFace = (g: CanvasRenderingContext2D, S: FaceStyle, f0: FaceStat
   g.lineCap = g.lineJoin = "round";
   const ink = S.ink, E = S.eye;
   // blush and cheek marks first, under everything
-  const bl = (S.blush?.always ? 1 : 0) + f.blush;
+  const bl = f.blush;
   if (bl > 0.02) {
     const B = S.blush ?? { x: E.x * 1.3, y: E.y + 0.28, rx: 0.17, ry: 0.1, color: "#f0a4b0" };
     g.save(); g.globalAlpha = clamp01(bl); g.fillStyle = B.color;
     for (const s of [-1, 1]) { g.beginPath(); g.ellipse(s * B.x, B.y, B.rx * (0.85 + 0.15 * Math.min(bl, 1.5)), B.ry, 0, 0, 7); g.fill(); }
-    if (B.ticks && bl > 0.5) { g.strokeStyle = B.ticks; g.lineWidth = 0.022; for (const s of [-1, 1]) for (const d of [-0.07, 0, 0.07]) { g.beginPath(); g.moveTo(s * B.x + d + 0.025, B.y - 0.03); g.lineTo(s * B.x + d - 0.015, B.y + 0.03); g.stroke(); } }
     g.restore();
   }
   if (f.gloom > 0.02) { g.save(); g.globalAlpha = 0.55 * clamp01(f.gloom); g.strokeStyle = ink; g.lineWidth = 0.03; // forehead gloom lines
@@ -167,6 +166,16 @@ export const drawFace = (g: CanvasRenderingContext2D, S: FaceStyle, f0: FaceStat
   mouth(g, S, f);
   if (S.over) { g.save(); S.over(g); g.restore(); }
 };
+
+/** only the brows of a face state: the hair engine draws them again over the hair, so a lifted brow lies on the hair
+ *  (the reference draws the face last). rim = an outline colour, so dark brows show on dark hair */
+export const drawBrows = (g: CanvasRenderingContext2D, S: FaceStyle, f0: FaceState, rim?: string) => {
+  const f = { ...f0 }; for (const [k, v] of Object.entries(S.bias ?? {})) (f as any)[k] += v;
+  g.lineCap = g.lineJoin = "round";
+  if (rim) for (const s of [-1, 1]) brow(g, { ...S, ink: rim, brow: { ...S.brow, w: S.brow.w + 0.022 } }, f, s);
+  for (const s of [-1, 1]) brow(g, S, f, s);
+};
+export const browKey = (S: FaceStyle, f: FaceState) => [f.browIn, f.browOut, f.browInR, f.browOutR].map((v) => Math.round(v * 40) / 40).join("|");
 
 const eye = (g: CanvasRenderingContext2D, S: FaceStyle, f: FaceState, s: number) => {
   const E = S.eye, ink = S.ink, x = s * E.x, y = E.y, lx = f.look * E.rx * 0.3, ly = f.lookY * E.ry * 0.2;
@@ -205,23 +214,6 @@ const eye = (g: CanvasRenderingContext2D, S: FaceStyle, f: FaceState, s: number)
     if (f.lowerLid > 0.05) lowLine(g, S, x, cut, E.rx * 0.9, lw);
     return;
   }
-  // anime: white, coloured iris with a dark top band, pupil, two highlights, heavy upper lash with an outer flick
-  const lid = 1 - Math.min(1, open), ry = E.ry * Math.max(1, open), lidY = y - ry + 2 * ry * lid, botY = y + ry - 2 * ry * f.lowerLid * 0.6;
-  g.save(); g.beginPath(); g.rect(x - 1, lidY, 2, Math.max(0, botY - lidY)); g.clip(); // lids clip the eye (never painted skin boxes)
-  g.beginPath(); g.ellipse(x, y, E.rx, ry, 0, 0, 7); g.clip();
-  g.fillStyle = "#ffffff"; g.fillRect(x - 1, y - 1, 2, 2);
-  const ix = x + lx, iy = y + 0.03 * (ry / 0.21) + ly, iri = E.iris ?? "#6a5aa0", pr = Math.min(1.25, f.pupil);
-  g.fillStyle = iri; g.beginPath(); g.ellipse(ix, iy, E.rx * 0.79 * pr, ry * 0.86 * pr, 0, 0, 7); g.fill();
-  g.fillStyle = mixH(iri, ink, 0.45); g.beginPath(); g.ellipse(ix, iy - ry * 0.57, E.rx * 0.84 * pr, ry * 0.57, 0, 0, 7); g.fill();
-  g.fillStyle = mixH(iri, ink, 0.75); g.beginPath(); g.ellipse(ix, iy + 0.01, E.rx * 0.32 * pr, ry * 0.38 * pr, 0, 0, 7); g.fill();
-  g.fillStyle = "#ffffff"; g.beginPath(); g.arc(ix - E.rx * 0.26, iy - ry * 0.29, E.rx * 0.29, 0, 7); g.fill(); g.beginPath(); g.arc(ix + E.rx * 0.32, iy + ry * 0.33, E.rx * 0.12, 0, 7); g.fill();
-  g.restore();
-  if (f.lowerLid > 0.05) lowLine(g, S, x, botY, E.rx * 0.8, lw * 0.6);
-  const top = y - ry + 2 * ry * lid;
-  g.lineWidth = lw; g.beginPath();
-  if (lid > 0.02) { g.moveTo(x - E.rx * 1.05, top); g.quadraticCurveTo(x, top - 0.03, x + E.rx * 1.05, top); } else g.ellipse(x, y, E.rx, ry, 0, Math.PI * 1.08, Math.PI * 1.94);
-  g.stroke();
-  g.beginPath(); g.moveTo(x + s * E.rx * 0.9, top + (lid > 0.02 ? 0 : ry * 0.28)); g.lineTo(x + s * E.rx * 1.42, top - 0.05); g.lineTo(x + s * E.rx * 0.8, top + (lid > 0.02 ? 0.03 : ry * 0.48)); g.closePath(); g.fill();
 };
 /** clip the eye to above a lower-lid line (always pushes a save: pair with restore) */
 const clipAbove = (g: CanvasRenderingContext2D, x: number, cut: number, on: number) => { g.save(); if (on > 0.05) { g.beginPath(); g.rect(x - 1, -2, 2, cut + 2); g.clip(); } };
@@ -270,8 +262,6 @@ const star4 = (g: CanvasRenderingContext2D, x: number, y: number, r: number, fil
   g.beginPath(); for (let i = 0; i < 8; i++) { const a = (i * Math.PI) / 4 - Math.PI / 2, rr = i % 2 ? r * 0.32 : r; g.lineTo(x + Math.cos(a) * rr, y + Math.sin(a) * rr); } g.closePath();
   g.fillStyle = fill; g.fill(); g.lineWidth = lw; g.strokeStyle = ink; g.stroke();
 };
-const mixH = (a: string, b: string, t: number) => { const h = (c: string) => [1, 3, 5].map((i) => parseInt(c.slice(i, i + 2), 16)); const [x, y] = [h(a), h(b)];
-  return "#" + x.map((v, i) => Math.round(v + (y[i] - v) * t).toString(16).padStart(2, "0")).join(""); };
 /** where each FX sits around the head (head radii, +y UP, +x = the character's left / screen right from the front) and its size */
 export const FX_SPOT: Record<keyof HeadFx, { x: number; y: number; z: number; size: number }> = {
   sweat: { x: 1.0, y: 0.45, z: 0.35, size: 0.42 }, anger: { x: 0.78, y: 0.95, z: 0.4, size: 0.55 }, question: { x: 1.05, y: 1.15, z: 0, size: 0.7 },
