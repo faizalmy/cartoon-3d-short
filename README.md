@@ -72,6 +72,12 @@ Faces act without any voice data (`acting3d.ts`): one-frame emotion swaps, blink
 
 The hair engine builds hair from one spec (a cap with a free hairline all round the head, raised shapes such as a quiff or curls, drawn strand lines, side curtains, a short, bob or long back, tails, buns, a braid and more). Hair comes down to brow level and lies flat on the head; the brows are drawn again on top of it, so they always show. Hanging pieces fall toward the ground as the head turns, nods or falls.
 
+The nine styles from the front, three-quarter front, three-quarter back and behind, then the ten cuts:
+
+![hair styles](assets/hair.png)
+
+![hair cuts](assets/cuts.png)
+
 A short motion loop is in `assets/loop.mp4`.
 
 ## Install
@@ -106,6 +112,7 @@ To start a film, copy `templates/engine/` into a new folder, run `npm install`, 
 | `templates/scripts/` | `plan_lint`, look, colour and light gates, fitting, and the sound pipeline | run from the project |
 | `templates/remake/` | Tools for the remake test | for a remake test |
 | `assets/` | Renders used in this README | |
+| `assets/archive/` | Older README pictures, one dated folder per stage | to see how the look changed ([index](assets/archive/README.md)) |
 
 Look B (the default world look) needs scanned textures, models and Earth maps that are not in this repo. Without them a film still renders, without the scans.
 
