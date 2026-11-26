@@ -321,7 +321,7 @@ Per frame: `ch.pose(layer3(bodyPose, perform({ f, beats: [[0, "neutral"], [27, "
 
 - `beats` are `[frame, emotion]`. The face swaps in one frame, with a 2-frame blink just before it.
 - `mouths` are `[from, to]` frame spans where the mouth keeps changing (`chatter`: a new shape every 2 frames). Outside them the emotion's own mouth shows, with a small change every 4 frames. Strip the `cycles3.talk` mouth flap (`face: undefined`) when you use the talk arms.
-- `blink`, `eyes.roll / glance / dart / gaze` and `alive` (the head that never stops) also work alone. Give each character its own `seed`.
+- `blink`, `eyes.roll / glance / dart / gaze` and `alive` (a slow head drift of about 1 deg; `perform` adds one held tilt and turn per beat, reached in 5 f. Do not add a constant wobble: the reference head holds its angle through an expression) also work alone. Give each character its own `seed`.
 - All of it goes through `Pose3.face`, so it works over `mix3` and `act3` poses (the acting page checks this).
 - Resting face: `ricksDesign({ ..., temper: "smug" | "bored" | "stern" | "cheerful" | "nervous" })`.
 - Test pages: `?p=acting` (4320x6160, 129 frames, prints "checks ok") and `?p=temper` (4320x3360). Slice the acting grid into frames and join at 30 fps.

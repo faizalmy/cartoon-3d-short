@@ -44,7 +44,7 @@ Three things to know before any shot with these characters (each is explained in
     animate, not still"):** the narrator talks and characters only act, so nothing reads the voice. `perform({ f, beats,
     mouths, eyes, seed })` gives one frame of face: emotions swap in one frame with a 2-frame blink just before, random
     blinks, a mouth that takes a new shape every 2 frames inside the `mouths` spans, eye moves (roll, glance, dart) and a
-    head that never stops. Resting face per character: `temper` (smug, bored, stern, cheerful, nervous). Never build
+    head that holds one small angle per expression and only drifts slowly (2026-11-26, Faizal: "head wobble is too much"; the old constant 5 deg wobble is gone). Resting face per character: `temper` (smug, bored, stern, cheerful, nervous). Never build
     voice-driven lip sync. Sheets `?p=acting`, `?p=temper`. Not built: listener reactions, body beats.
   - **Removed (Faizal 2026-11-25: "i want to drop chibi characters", "drop it"; 2026-11-26: "remove old engine"):** `chibiDesign` and
     `stickerDesign` (the @spirited_smile sticker build), their face code, their sheet pages and the old card rig they used are

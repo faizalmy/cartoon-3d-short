@@ -44,15 +44,22 @@ export const eyes = {
   dart: (u: number) => ring(Math.floor(u * 6) % 2 ? 0.9 : -0.9, 0.1),
 };
 
-/** small head motion that never stops (degrees). Add it under any pose so a held face is not a still picture */
+/** a slow, small head drift (degrees) so a held face is not a still picture. Kept small on purpose: the reference
+ *  head HOLDS one angle per expression and only drifts (2026-11-26: the old 5 deg, 1-3 Hz version read as a wobble) */
 export const alive = (f: number, seed = 0): Pose3 => ({
-  tilt: 3.5 * Math.sin(f * 0.21 + seed) + 1.8 * Math.sin(f * 0.57 + seed * 2),
-  nod: 2.5 * Math.sin(f * 0.33 + seed * 1.3), turn: 5 * Math.sin(f * 0.13 + seed * 0.7), sq: 0.008 * Math.sin(f * 0.4 + seed),
+  tilt: 1 * Math.sin(f * 0.07 + seed), nod: 0.6 * Math.sin(f * 0.09 + seed * 1.3), turn: 1.5 * Math.sin(f * 0.05 + seed * 0.7),
+  sq: 0.004 * Math.sin(f * 0.4 + seed),
 });
+/** the head angle a beat holds: a new small tilt and turn per expression, reached in 5 frames */
+const held = (beats: [number, string][], f: number, seed: number): [number, number] => {
+  const i = Math.max(0, beats.filter((b) => b[0] <= f).length - 1), at = (j: number): [number, number] => [(rnd(j, seed + 21) - 0.5) * 9, (rnd(j, seed + 22) - 0.5) * 9];
+  const c = at(i), p = i ? at(i - 1) : c, u = Math.min(1, (f - beats[i][0]) / 5), k = u * u * (3 - 2 * u);
+  return [p[0] + (c[0] - p[0]) * k, p[1] + (c[1] - p[1]) * k];
+};
 
 export type EyeMove = [from: number, to: number, move: (u: number) => Partial<FaceState>];
 /** one character's face for frame f: the emotion of the latest beat (a hard swap), a blink before each swap, random
- *  blinks, eye moves, a moving mouth inside the `mouths` frame spans and the moving head. Layer it over a body pose: layer3(body, perform({...})).
+ *  blinks, eye moves, a moving mouth inside the `mouths` frame spans and a head that holds one angle per beat with a slow drift. Layer it over a body pose: layer3(body, perform({...})).
  *  It sets tilt / nod / turn / sq, so put head angles of your own in a layer after it */
 export const perform = (o: { f: number; beats?: [number, string][]; mouths?: [number, number][]; eyes?: EyeMove[]; seed?: number; hold?: number; blinkLen?: number }): Pose3 => {
   const { f, seed = 0 } = o, beats = o.beats ?? [[0, "neutral"]];
@@ -61,10 +68,10 @@ export const perform = (o: { f: number; beats?: [number, string][]; mouths?: [nu
   const face: Partial<FaceState> = { ...(EMOTIONS[expr] ?? EMOTIONS.neutral).face };
   for (const [a, b, move] of o.eyes ?? []) if (f >= a && f < b) Object.assign(face, move((f - a) / (b - a)));
   if (blink(f, { seed, len: o.blinkLen, at: beats.slice(1).map((b) => b[0]) })) face.eyeOpen = 0;
-  const mouth = (o.mouths ?? []).some(([a, b]) => f >= a && f < b) ? chatter(f, seed, o.hold) : undefined, h = alive(f, seed);
+  const mouth = (o.mouths ?? []).some(([a, b]) => f >= a && f < b) ? chatter(f, seed, o.hold) : undefined, h = alive(f, seed), [ht, hu] = held(beats, f, seed);
   if (!mouth && !face.mouthGlyph) { // a held mouth still moves: a small new width and curve every 4 frames
     const w = rnd(Math.floor(f / 4), seed + 7) - 0.5;
     face.mouthWide = (face.mouthWide ?? 1) * (1 + 0.16 * w); face.mouthCurve = (face.mouthCurve ?? 0) + 0.16 * w;
   }
-  return { ...h, nod: h.nod! + (mouth ? 4 * mouth.mouthOpen : 0), expr, face: { ...face, ...(mouth ?? {}) } }; // the head dips on big mouths
+  return { ...h, tilt: h.tilt! + ht, turn: h.turn! + hu, nod: h.nod! + (mouth ? 1.2 * mouth.mouthOpen : 0), expr, face: { ...face, ...(mouth ?? {}) } }; // the head dips on big mouths
 };
