@@ -44,7 +44,7 @@ export type HairSpec = {
   sides?: { len?: number; width?: number;
     /** flare = the ends kick outward by this much (R) and taper to a point (0 = straight, the default) */
     flare?: number };
-  /** the back: short (the cap only), bob (the cap reaches low), long (a sheet down the back) */
+  /** the back: short (the cap only), bob (the cap reaches low), long (strands round the back of the head) */
   back?: "short" | "bob" | "long"; backLen?: number;
   extras?: HairExtra[];
   /** lines drawn on the cap (it follows the raised shapes): at = [yaw deg, pitch deg up] points, w = width in R
@@ -65,11 +65,12 @@ export const edgeAt = (edge: [number, number][], round: number, deg: number): nu
 
 const v = (x: number, y: number, z: number) => new THREE.Vector3(x, y, z);
 /** a tapered, flattened strand along a curve (head-local or pivot-local points) */
-const strandGeo = (pts: THREE.Vector3[], r0: number, taper: number, flat: number) => {
+const strandGeo = (pts: THREE.Vector3[], r0: number, taper: number, flat: number, belly = false) => {
   const sc = new THREE.CatmullRomCurve3(pts, false, "centripetal"), n = 24, rs = 10;
   const geo = new THREE.TubeGeometry(sc, n, r0, rs, false), pa = geo.attributes.position, fr = sc.computeFrenetFrames(n, false), c = v(0, 0, 0), q = v(0, 0, 0);
   for (let i = 0; i <= n; i++) {
-    const f = Math.max(0.12, 1 - taper * Math.pow(i / n, 1.3)); sc.getPointAt(i / n, c);
+    // belly: a tail, narrow at the tie, full a third of the way down, then to a point. An even tube from behind read as a trunk
+    const t = i / n, f = belly ? Math.max(0.1, (0.6 + 0.5 * Math.sin(Math.PI * Math.pow(t, 0.7))) * (1 - t * t * t)) : Math.max(0.12, 1 - taper * Math.pow(t, 1.3)); sc.getPointAt(t, c);
     for (let j = 0; j <= rs; j++) { const ix = i * (rs + 1) + j; q.fromBufferAttribute(pa, ix).sub(c);
       const b = fr.binormals[i], db = q.dot(b); q.addScaledVector(b, db * (flat - 1)).multiplyScalar(f).add(c); pa.setXYZ(ix, q.x, q.y, q.z); }
   }
@@ -190,20 +191,24 @@ export const hairPart = (H: HairSpec): Part => ({
     };
     const tail = (len: number, thick: number, bend: number) => [v(0, 0, 0), v(0, -0.25 * len * R, -bend * R), v(0, -0.65 * len * R, -bend * 1.3 * R), v(0, -len * R, -bend * 1.1 * R)];
     // ---- back ----
-    if (H.back === "long") for (const [x, lenK, sw] of [[-0.48, 0.92, 0.8], [0, 1, 0.6], [0.48, 0.95, 0.8]] as const) // three tapered strands, not one slab
-      hanging(v(x * R, 0.15 * R, -0.72 * R), v(x * 0.25, -1, -0.15), (grp) => {
-        const L = (H.backLen ?? 2.4) * lenK, pts = [v(0, 0.15 * R, 0), v(x * 0.15 * R, -0.5 * R, -0.14 * R), v(x * 0.1 * R, -L * R, -0.1 * R)];
-        grp.add(k.inked(strandGeo(pts, 0.42 * R, 0.55, 0.45), hm, undefined, undefined, true, false));
+    // long: three tapered strands on an arc round the back of the head, each turned to lie along it and rooted deep inside the cap. In a flat row
+    // they read as a board from 3/4 behind, and their roots stood out of the cap as a hard line across the head
+    if (H.back === "long") for (const [deg, lenK, sw] of [[-52, 0.92, 0.8], [0, 1, 0.6], [52, 0.95, 0.8]] as const) {
+      const a = (deg * Math.PI) / 180, ox = Math.sin(a), oz = -Math.cos(a);
+      hanging(v(ox * 0.6 * R, 0.2 * R, oz * 0.6 * R), v(ox * 0.15, -1, oz * 0.15), (grp) => {
+        const L = (H.backLen ?? 2.4) * lenK, pts = [v(0, 0.1 * R, 0.25 * R), v(0, -0.5 * R, -0.24 * R), v(0, -L * R, -0.44 * R)]; // the tips stand off the back: at -0.2 they sank into the torso and their ends looked torn
+        const m = k.inked(strandGeo(pts, 0.42 * R, 0.55, 0.45), hm, undefined, undefined, true, false); m.rotation.y = -a; grp.add(m);
       }, 0.6, sw);
+    }
     for (const e of H.extras ?? []) {
       if (e.kind === "ponytail" || e.kind === "twintails") {
-        const tw = e.kind === "twintails", len = e.len ?? (tw ? 2.0 : 2.2), th = e.thick ?? 0.24;
+        const tw = e.kind === "twintails", len = e.len ?? (tw ? 1.7 : 1.8), th = e.thick ?? 0.3;
         for (const s of tw ? [-1, 1] : [0]) {
           const at = tw ? v(s * 0.86 * R, 0.42 * R, -0.3 * R) : v(0, ((e as { at?: number }).at ?? 0.5) * R, -0.98 * R);
           hanging(at, tw ? v(s * 0.45, -1, -0.15) : v(0, -1, -0.35), (grp) => {
             const pts = tail(len, th, tw ? 0.12 : 0.35).map((p) => tw ? p.applyAxisAngle(v(0, 0, 1), s * 0.42) : p);
-            grp.add(k.inked(strandGeo(pts, th * R, 0.65, 0.78), hm, undefined, undefined, true, false));
-            const tie = k.inked(new THREE.TorusGeometry(th * R * 0.82, th * R * 0.28, 8, 20), k.toon("#e8507a", 0.8), [0, -0.02 * R, 0], undefined, true, false);
+            grp.add(k.inked(strandGeo(pts, th * R, 0.65, 0.78, true), hm, undefined, undefined, true, false));
+            const tie = k.inked(new THREE.TorusGeometry(th * R * 0.56, th * R * 0.2, 8, 20), k.toon("#e8507a", 0.8), [0, -0.02 * R, 0], undefined, true, false);
             tie.rotation.x = Math.PI / 2; grp.add(tie);
           }, 0.85);
         }
