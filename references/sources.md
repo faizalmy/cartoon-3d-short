@@ -33,6 +33,10 @@ The order when sources disagree, and the private-study rules, are in `SKILL.md` 
 
 ## World and camera reference
 - **World and camera reference (2026-11-24, Faizal's pick):** `~/Social/reports/research/2026-11-24-xsw-style.md`, a 2M-view Short. One hero set rebuilt in place as the story changes it; the time of day as the story arc (noon problem, golden fix, sunset end); low wide lens with big foreground objects; top-down for layout changes; a table-model insert for the plan; numbers on in-world boards. Read it at the shot-plan step with camera-moves.md. Its light lessons from the Pearl test (low sun `term`, side-front sun on facades, glossy flares from the env sun, warm only where the sun hits) are in `references/workflow/light-pass.md` "Golden low sun"; check colour with `templates/scripts/warm_cool.py`.
+- **Directing references (2026-11-26):** nine public video essays on film directing, read for what a director decides
+  before a camera move (the intent of a shot, steering the eye without a cut, the long take, movement and the cut,
+  gags and the frame edge, the tall frame). Rules, links and our one test shot: `references/directing.md`. Full
+  research notes, the reading order and the leads not yet read: `~/Social/reports/research/2026-11-26-camera-direction.md`.
 
 ## Background notes (dated)
 Outside how-tos and tests that shaped the rules above; read when a rule's reason matters.

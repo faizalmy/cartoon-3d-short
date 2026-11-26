@@ -2,6 +2,22 @@
   "words": {
     "3": "voice/final3/s3_words.json"
   },
+  "camera_idea": "through the thing: every place change passes through the phone screen",
+  "intent": {
+    "c3a": "It is midnight.",
+    "c3b": "Dave is in bed with his phone.",
+    "c3c": "A stranger's comment starts it.",
+    "c3d": "Dave types a reply.",
+    "c3e": "He means it.",
+    "c3f": "He hits send and the circle spins.",
+    "c3g": "Nothing in the room moves but the lamp.",
+    "c3h": "The fridge is the only other thing awake.",
+    "c3i": "The phone's bars are the way out.",
+    "c3j": "Still spinning.",
+    "c3k": "The stranger has not seen it yet.",
+    "c3l": "The reply is in a building in Virginia.",
+    "c3m": "It had a typo."
+  },
   "shows": {
     "c3a": [
       "clock",

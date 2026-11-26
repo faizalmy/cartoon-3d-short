@@ -346,7 +346,11 @@ Source and evidence: `references/outside/cb-v1.2-public.md`. These are additions
 
 ## Life layer: constant camera + acting (user ask 2026-11-14, "detailed animation and camera like Ricks Clips")
 Our draft held one framing ~4.3 s per shot with a 0.1 %/f creep (93 % of frames still); the reference arcs round the
-subject every shot and reframes every ~2 s. The data-centers film fixes it engine-wide in `story.ts`, no owner edits:
+subject every shot and reframes every ~2 s. The data-centers film fixes it engine-wide in `story.ts`, no owner edits.
+**In the engine template since 2026-11-26** (the camera half only: `life()`; before that a new film got no orbit and
+no reframe). In the template a flat insert opts out per shot with `arc: 0, reframe: false`, and `reframe: <frame>`
+centres the reframe on a beat or a word (default: mid shot). The card acting half (`act()`, `talkAt`) is still only in
+the data-centers film. What to decide before any move: `references/directing.md`.
 - `life()` in `camAt`: orbit about the look point on world Y across the whole shot (background sweep ~7 px/f at 720p,
   max 18 deg, mostly linear so it moves through cuts, sign alternates per shot, fades out on steep top-down cameras),
   plus a small crane, plus ONE 23 f glide reframe in shots >= 90 f peaking on a content word near the middle (push in

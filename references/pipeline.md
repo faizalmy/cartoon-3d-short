@@ -53,6 +53,10 @@ Contents: 1 topic and facts, 2 script, 3 voice, 4 shot plan and the plan_lint ga
        music at frame 0 or a whoosh (WARN). Run it again after `sfx_cues_<film>.py`.
      - 12 WORLD: every shot lists a moving world element in plan.json "alive" and every sound action names its fx card
        in "sound.fx" (FAIL; `skip: why` allowed). It reads the plan only: check the draft that each listed thing moves.
+     - 13 DIRECT: every shot has an "intent" line in plan.json (the one thing the viewer must get, 20 words or fewer)
+       and the film a "camera_idea". A report only, never a block. Rules: `references/directing.md`.
+   - **Life layer:** `story.ts` adds a slow orbit and one reframe to every shot. Per shot: `arc: 0` locks it off,
+     `reframe: <frame>` centres the reframe on a beat, `reframe: false` turns it off (`references/directing.md`).
 5. **World.**
    - `lights.ts`: LIGHTS plus the LOOK sky/river/cloud palette per light.
    - `shade.ts`: two-tone shading and `untone()`.

@@ -105,7 +105,10 @@ export const tagPunch = (d: TagDef, f: number) => {
 export type SetUpdate = (key: string, f: number, cam: THREE.PerspectiveCamera) => void;
 /** one shot: absolute frames [a, b), a light preset name (built-in or registerLight()), camera keys (absolute frames).
  *  key = unique inside its owner. xfade = frames of crossfade INTO this shot (8 at place/time changes, else none). */
-export type ShotSpec = { key: string; scene: number; a: number; b: number; light: string; cams: Key[]; xfade?: number; sunAz?: number; sunEl?: number };
+export type ShotSpec = { key: string; scene: number; a: number; b: number; light: string; cams: Key[]; xfade?: number; sunAz?: number; sunEl?: number;
+  /** life layer (story.ts life()): arc = the slow orbit across the whole shot in degrees (0 = locked off; default from the shot's length).
+   *  reframe = the frame the one mid-shot reframe is centred on, a beat or a word (default: mid shot; false = none) */
+  arc?: number; reframe?: number | false };
 /** everything one set owner provides. The lead's story.ts concatenates every owner's shots (sorted by frame), merges
  *  DOF and kicks, calls every build() once and dispatches people/props/update to the owner of the current shot. */
 export type Owner = {

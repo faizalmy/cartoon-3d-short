@@ -85,9 +85,37 @@ export const kickAt = (t: number) => {
 type Thumb = { id: number; room: keyof typeof ROOMS; pos: V3; look: V3; fov?: number; roll?: number; notags?: boolean };
 export const THUMB = (getInputProps() as { thumb?: Thumb }).thumb;
 const add = (r: V3, v: V3): V3 => [r[0] + v[0], r[1] + v[1], r[2] + v[2]];
+// ---------------- life layer: the camera never holds one setup (house-rules.md "Life layer") ----------------
+// On top of every owner's keys: (1) a slow orbit about the look point (world Y) across the whole shot, so the set slides
+// behind the subject, its sign alternating shot to shot; (2) in shots of 90 f or more, one 23 f glide reframe (push in on
+// wides, ease out on close-ups) centred on ShotSpec.reframe, a beat or word frame (default: mid shot). A locked-off shot or
+// a flat insert (phone UI, board, map) opts out with `arc: 0, reframe: false`.
+const reframes = new Map<number, { f0: number; k: number } | null>();
+const reframeOf = (s: ShotDef) => {
+  if (!reframes.has(s.id)) {
+    const len = s.b - s.a, mid = Math.round(s.a + len / 2), m = run(s.cams, mid);
+    const dist = Math.hypot(m.pos[0] - m.look[0], m.pos[1] - m.look[1], m.pos[2] - m.look[2]); // fixed per shot: every render chunk agrees
+    reframes.set(s.id, len < 90 || s.reframe === false ? null : { f0: (s.reframe ?? mid) - 11, k: dist < 2.6 ? 0.07 : -0.1 });
+  }
+  return reframes.get(s.id)!;
+};
+/** px per frame budget for the orbit at 720 short side (reference median move ~14, p75 25): background sweep ~7 px/f */
+const ARC_PX = 7, ARC_MAX = 18;
+const life = (s: ShotDef, f: number, c: Cam): Cam => {
+  const len = s.b - s.a, u = (f - s.a) / len;
+  const d: V3 = [c.pos[0] - c.look[0], c.pos[1] - c.look[1], c.pos[2] - c.look[2]], dist = Math.hypot(...d) || 1;
+  const steep = Math.abs(d[1]) / dist; // a top-down map spins instead of sliding: fade the orbit out above ~35 degrees down
+  const pxRad = 360 / Math.tan((c.fov * Math.PI) / 360);
+  const deg = (s.arc ?? Math.min(ARC_MAX, ((ARC_PX * len) / pxRad) * (180 / Math.PI))) * Math.max(0, Math.min(1, (0.9 - steep) / 0.35));
+  const sg = s.id % 2 ? 1 : -1, e = 0.5 * (u - 0.5) + 0.5 * (smooth(u) - 0.5); // mostly linear: moving through the cuts
+  const th = sg * deg * e * (Math.PI / 180), co = Math.cos(th), si = Math.sin(th);
+  const rf = reframeOf(s), k = rf ? 1 + rf.k * glide((f - rf.f0) / 23) : 1;
+  const dy = d[1] + sg * 0.025 * dist * (u - 0.5) * (deg > 0 ? 1 : 0); // a little crane with the orbit
+  return { ...c, pos: [c.look[0] + (d[0] * co - d[2] * si) * k, c.look[1] + dy * k, c.look[2] + (d[0] * si + d[2] * co) * k] };
+};
 export const camAt = (id: number, f: number): Cam => {
   if (THUMB && THUMB.id === id) { const r = ROOMS[THUMB.room]; return { pos: add(r, THUMB.pos), look: add(r, THUMB.look), fov: THUMB.fov ?? 34, roll: THUMB.roll ?? 0 }; }
-  const c = run(SHOTS[id - 1].cams, f), a = kickAt(f / FPS);
+  const c = life(SHOTS[id - 1], f, run(SHOTS[id - 1].cams, f)), a = kickAt(f / FPS);
   if (!a) return c;
   const d: V3 = [c.look[0] - c.pos[0], c.look[1] - c.pos[1], c.look[2] - c.pos[2]];
   const L = Math.hypot(...d), h = Math.hypot(d[0], d[2]) || 1;

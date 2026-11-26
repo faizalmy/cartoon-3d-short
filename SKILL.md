@@ -19,7 +19,7 @@ rules in it were each paid for with a failed render or a rejected shot.
 |---|---|
 | plan any film | `references/house-rules.md` (required): the character kit, acting and camera grammar, long form, look A and look B, world animation |
 | start a pipeline step | that step in `references/pipeline.md` (same step numbers as below) |
-| plan shots | `references/camera-moves.md`, `references/workflow/scene-craft.md` |
+| plan shots | `references/directing.md` first (what the shot is for, who the viewer watches), then `references/camera-moves.md`, `references/workflow/scene-craft.md` |
 | design, dress or animate a 3D toon character | `references/characters-3d.md`, then `templates/engine/src/videos/bank/toon3d/toon3d.md` |
 | use the fixed crew | `references/cast/README.md` |
 | touch light, colour, ink, lens or texture | `references/workflow/look-flow.md`, then `references/look-values.md` ("Final look values", "Look targets") and `references/workflow/light-pass.md` |
@@ -93,6 +93,7 @@ User rules that apply:
 ## Read before planning
 - `references/house-rules.md`: required. The character kit, acting and camera grammar, long form, look A and look B, the V1.2 lessons, the texture pass, the life layer and world animation.
 - **World and camera reference:** one hero set rebuilt in place as the story changes it, the time of day as the story arc, a low wide lens with big foreground objects. Summary and source in `references/sources.md` "World and camera reference"; read it at the shot-plan step with camera-moves.md.
+- **Directing:** `references/directing.md` (2026-11-26): ten rules that come before the move. One intent line per shot, a reason for every move, staging before cutting, several framings in one take, where the eye sits at a cut, composing for the tall frame. Also how to steer the engine's life layer per shot (`arc`, `reframe`). Tested on one beat so far.
 - **Camera moves:** `references/camera-moves.md` (2026-11-19): 27 moves picked by story beat, action type and a film-wide camera idea, plus the don'ts and the reference numbers. Read it at the shot-plan step.
 - **Look flow (read before any look or texture work):** references/workflow/look-flow.md. The order is: hero object alone -> materials -> set -> camera check -> light -> post -> separate checker. Gate each object with templates/scripts/crop_gate.py against a reference crop. Never tune the whole frame by eye. Light: references/workflow/light-pass.md and templates/scripts/light_gate.py. Colour (bright like Ricks Clips): light-pass.md "Colour pass" and templates/scripts/color_gate.py. Places, staging and acting: references/workflow/scene-craft.md.
 
@@ -103,7 +104,7 @@ One line per step. Read the full step in `references/pipeline.md` before startin
 1. **Topic and facts.** One surprising true story with a physical cause and effect. Facts with their sources go at the top of `SCRIPT.md`. Check the reference channel and its rivals never told it.
 2. **Script.** About 3.7 words a second, 55-70 s, on the beat formula: hook, setting, action, snap, deadpan double line, explanation, consequence, callback twist.
 3. **Voice.** A free scratch voice and its word times (`words.json`) drive all timing. The paid final voice comes last, after the picture is approved and the user says yes to the credits.
-4. **Shot plan.** Copy `templates/engine/` into a new project and write `story.ts` and `plan.json`.
+4. **Shot plan.** Copy `templates/engine/` into a new project and write `story.ts` and `plan.json`. Give every shot an `intent` line and the film a `camera_idea` in `plan.json` before picking moves (`references/directing.md`; plan_lint check 13 reports what is missing).
    - **Gate:** `node <skill>/templates/scripts/plan_lint.mjs src/videos/<name>` must exit 0 before any stills, draft or final render, and again after every shot edit.
    - **Look B assets are not in this repo.** Look B needs scanned textures, models and Earth maps: link your own copy to `public/pbr` and `public/nasa` (the author's: `ln -s ~/Sites/freelance/youtube/datacenters-long/public/pbr public/pbr`). Without them it still renders, without scans, and logs "look B: N asset files missing".
 5. **World.** Lights, shading, sets, painted textures, sky and fog, one fixed sun direction per outdoor place.

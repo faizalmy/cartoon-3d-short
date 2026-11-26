@@ -15,6 +15,7 @@
 //   12 WORLD  every shot names a moving world element in "alive", every sound action its fx card in "sound.fx", every
 //             fx name is a toon.ts export (FAIL); "alive" naming a character, an fx card no film .ts uses (WARN).
 //             Absent keys count as empty
+//   13 DIRECT every shot has an "intent" line (20 words or fewer) and the film a "camera_idea"   WARN only, report
 // Run from the project root (esbuild resolves from there):
 //   node <skill>/templates/scripts/plan_lint.mjs [src/videos/bank]        exit 1 on any FAIL
 // plan.json (paths relative to the project root; labels like cuts.ts W: lowercased, punctuation stripped, '#k' for the
@@ -24,6 +25,7 @@
 //     "faces": ["dave", "truthseeker"],                    optional: thing ids that are characters (check 4 skips without it)
 //     "named": { "3:fridge": "fridge", "3:argument": "skip: an idea, the thread shows it" },
 //     "alive": { "c3h": ["fridge light", "steam"], "c3d": ["skip: phone insert, still"] },   per shot key (check 12)
+//     "intent": { "c3h": "The fridge is the only other thing awake." }, "camera_idea": "the watcher",   (check 13)
 //     "sound": { "actions": ["3:hits", "3:slams", 412],               optional (check 11 skips without it)
 //                "fx": { "3:hits": "fxBurst", "3:slams": ["fxPuff", "fxStars"], "412": "skip: off screen" },   (check 12)
 //                "places": { "amb_bedroom": ["c3b", "c3g"], "amb_server_hall": ["c3l"] },
@@ -292,6 +294,16 @@ if (OWNERS && THREE) {
   if (unused.length) out(`  WARN fx card named in the plan but used in no .ts of the film: ${unused.join(", ")}`);
   if (f12) fails++;
 }
+// 13 DIRECT (2026-11-26, references/directing.md). "intent": {shot key: the one thing the viewer must get}, and a
+// film-wide "camera_idea". A report, never a fail: it reads the plan only and cannot tell a good line from a weak one.
+{
+  const intent = plan.intent ?? {}, keys = [...new Set(shots.map((x) => x.key))], line = (k) => String(intent[k] ?? "").trim();
+  const none = keys.filter((k) => !line(k)), long = keys.filter((k) => line(k).split(/\s+/).length > 20), idea = String(plan.camera_idea ?? "").trim();
+  out(`\n13 DIRECT ${none.length || long.length || !idea ? "WARN" : "PASS"}  ${keys.length - none.length}/${keys.length} shots with an intent line; camera idea ${idea ? `"${idea}"` : "not set"}`);
+  if (none.length) out(`  WARN no "intent" line (the one thing the viewer must get): ${none.join(", ")}`);
+  if (long.length) out(`  WARN intent over 20 words (one thing per shot: split it or cut it): ${long.join(", ")}`);
+  if (!idea) out(`  WARN no "camera_idea" (camera-moves.md section 3)`);
+}
 // 11 SOUND (Faizal 2026-11-24, "Sound every action"). plan.json "sound": the actions that must make a sound (word
 // labels as in "named", or frames), the ambience bed id for each place (a list of shot keys), and optionally the cue and
 // music plan paths. FAIL: an action with no one-shot cue within +-3 f; a place shot under 80 % covered by its bed
@@ -343,5 +355,5 @@ if (plan.sound) {
   for (const c of whoosh) out(`  WARN whoosh cue ${c.id} at f ${c.f} (no whooshes on cuts)`);
   if (f11) fails++;
 } else out(`\n11 SOUND SKIP  add "sound": {"actions": [...], "places": {"amb_<place>": [shot keys]}} to plan.json`);
-out(`\n${fails ? `${fails} check(s) FAIL` : "all hard checks PASS"} (checks 3 and 4 are reports, never a fail)`);
+out(`\n${fails ? `${fails} check(s) FAIL` : "all hard checks PASS"} (checks 3, 4 and 13 are reports, never a fail)`);
 process.exit(fails ? 1 : 0);
