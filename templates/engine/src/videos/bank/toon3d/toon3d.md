@@ -13,6 +13,9 @@ The test sheets are built by `scripts/toon3dsheet.ts`. Each page is the file nam
 | `?p=poses` | every preset |
 | `?p=designs` | the same poses on the adult, stout and kid builds |
 | `?p=loop` | a 64-frame motion loop |
+| `?p=walk` | the walk cycle: 8 phases from the side, 3/4, front and back, with the foot slide printed on it. `&b=stout`, `slim`, `kid` or `dress`, `&s=` stride scale, `&z=1` frames the feet, `&v=0..3` gives a 48-frame film grid of one view |
+| `?p=move` | a one-shot move (`&m=stumble`, `kneeFall` or `faceplant`) as frame runs from the side and the front, with the per-frame numbers in the page title. `&ts=` picks times, or `&a=` first time, `&n=` frames a row, `&rows=`, `&fps=`. `&v=-90,0` camera angles, `&sp=` walking speed, `&b=` build, `&d=` camera distance |
+| `?p=spin` | the 360 check: one character at 24 angles (15 degree steps) from three camera heights (-12, 6, 32 degrees; `&pt=-30,-12,6` picks others). `&set=builds|hair|hats|outfits|roles|faces&i=N` picks the character. `&m=1` and `&m=2` are the two passes `scripts/spin_check.py` measures. Window 4320,3360 |
 | `?p=ricks` | the Ricks Clips build: turntable, four people, 12 poses |
 | `?p=ricksdbg` | heads-tall check for the Ricks builds |
 | `?p=acting` | face acting: 129 frames of one character, plus self-checks |
@@ -23,32 +26,83 @@ The test sheets are built by `scripts/toon3dsheet.ts`. Each page is the file nam
 | `?p=wrapcal` | calibration of `torsoWrap`: front centre, seam at the back, no mirroring |
 | `?p=hair` | the hair engine: 12 hairstyles from the front and back, and one style through 12 poses (hanging, sway, lift) |
 
-Build and screenshot the sheets from the project root (headless Chrome needs SwiftShader for WebGL; `--disable-gpu` gives a blank canvas):
+Build and screenshot a sheet with `scripts/sheet.sh` (it writes the page, bundles `toon3dsheet.ts` and runs headless Chrome with SwiftShader for WebGL; `--disable-gpu` gives a blank canvas):
 
 ```bash
-mkdir -p out/toon3d && echo '<html><body style="margin:0"><script src="sheet.js"></script></body></html>' > out/toon3d/index.html
-node_modules/.bin/esbuild scripts/toon3dsheet.ts --bundle --format=iife --outfile=out/toon3d/sheet.js
-"/Applications/Google Chrome.app/Contents/MacOS/Google Chrome" --headless=new --use-angle=swiftshader --enable-unsafe-swiftshader --hide-scrollbars --allow-file-access-from-files --user-data-dir=/private/tmp/claude-501/chrome-3d --window-size=4320,2240 --virtual-time-budget=30000 --screenshot=out/toon3d/designs.png "file://$PWD/out/toon3d/index.html?p=designs"
+scripts/sheet.sh designs 4320,1680 out/toon3d/designs.png
+scripts/sheet.sh "walk&v=0" 2880,3360 out/toon3d/walk_side.png 8x6@30   # a frame grid: also writes walk_side.mp4
 ```
 
-Window sizes: `turn` is 2880x1680, `poses` is 3600x3360 and `loop` is 2880x4480. The loop is a sprite grid of 360x560 cells; slice it into frames and join them with ffmpeg at 16 fps.
+Window sizes (a cell is 360x560): `turn` is 2880x1680, `ricks` and `designs` are 4320x1680, `poses` is 3600x3360, `walk` is 2880x2240 (a `&v=` film grid is 2880x3360) and `loop` is 2880x4480. The loop is a sprite grid of 360x560 cells; slice it into frames and join them with ffmpeg at 16 fps.
 
 ## Use
 
 ```ts
 // paths from a file in bank/ (from scenes/ use "../toon3d/...")
 import { buildCharacter, mix3 } from "./toon3d/toon3d";
-import { POSES3, cycles3, act3 } from "./toon3d/poses3d";
+import { POSES3, cycles3, act3, strideOf, moves3, place3 } from "./toon3d/poses3d";
 import { ricksDesign } from "./toon3d/designs3d";
 
 const ch = buildCharacter(ricksDesign({ top: "#3f8f86" }));   // the default; or your own Design
 scene.add(ch.root);
 // every frame (pure function of the pose):
 ch.pose({ ...POSES3.point, expr: "smug", yaw: 30, x: 1.2 });
-ch.pose({ ...cycles3.walk(t / 0.75), yaw: 90, x: t * 1.2 });            // walk: move the root ~1.2 m per cycle
+ch.pose({ ...cycles3.walk((t * 1.1) / strideOf(ch), 1, ch), yaw: 90, x: t * 1.1 }); // walk at 1.1 m/s: the phase is the distance walked / strideOf(ch), so the feet stay planted
 ch.pose(act3([[0, "stand"], [0.3, "facepalm", "back"]], t, ch));        // keyed action with a settle
 ch.pose(mix3(POSES3.sit, POSES3.cheer, 0.5, ch));                       // blend any two
 ```
+
+### Cycles
+
+`cycles3` holds the loops (walk, run, idle, wave, talk, cheer, laugh, shiver, nodYes, shakeNo, type) and the one-shot jump.
+
+- **The phase is in turns, never radians.** 0..1 is one loop, so pass `f / framesPerLoop`. Passing `* 2π` runs the loop about 6 times too fast (this happened in the first film test).
+- **Walk by distance.** `cycles3.walk(dist / strideOf(ch, k), k, ch)`: the phase is the distance walked divided by the stride, so a foot on the ground stays where it landed. `strideOf` is 1.2 hip heights at `k = 1` (adult 0.88 m, kid 0.61 m a cycle). A phase driven by time alone slides the feet unless the root moves exactly one stride per cycle.
+- **The walk's legs are IK targets**, so blending it with another pose needs the character: `mix3(a, b, t, ch)`.
+- **Show the face in a side walk.** A true profile has no face to read (there is no nose). Layer a head turn toward the lens after the walk, about 50 degrees: `layer3(walk, { turn: -50 })`. The sign depends on which side the camera is.
+- **Check:** the sheet page `?p=walk` shows 8 phases from the side, 3/4, front and back and prints the foot slide over one cycle (0 = planted). Options: `&b=stout|slim|kid|dress`, `&s=` stride scale, `&v=0..3` for a 48-frame film grid of one view.
+
+### Moves (`moves3`, 2026-11-26)
+
+`moves3` holds three one-shot moves: `stumble` (stumble and save, 1.7 s), `kneeFall` (down on one knee, 1.8 s) and `faceplant` (1.4 s). Each is a whole beat: the walk in, the trip, the reaction and the settle. They end in a pose that holds (standing, on one knee, lying).
+
+```ts
+const t = (frame - tripFrame) / 30;                              // seconds from the trip; negative = still walking in
+ch.pose(place3(moves3.stumble(t, ch, 1.1), yaw, x0, z0));        // 1.1 = walking speed in m/s; x0, z0 = where the trip happens
+ch.pose(layer3(place3(moves3.kneeFall(t, ch), yaw, x0, z0), { expr: t > 0 && t < 1 ? "shock" : "neutral" })); // faces are yours to layer
+```
+
+- **Why not `act3`.** `act3` blends whole-body poses on one clock, so the torso, head, arms and legs all arrive together. That is the stiff puppet look. A move keeps one keyed track per part: the hips drop first, the torso follows, the head stays level about 0.07 s late, the arms are the last to come to rest.
+- **Feet are planted in the world.** The pose's `z` is the distance travelled in the character's own frame, and each foot holds its spot on the ground until a step carries it on. `place3(pose, yaw, x, z)` turns that into world x / z. Do not add your own travel on top.
+- **The walk in is part of the move.** For `t < 0` it returns the walk cycle at the phase that reaches the trip at `t = 0` (the left foot has just left the ground and catches), so there is no blend to do.
+- **Weight rules used** (keep them when you add a move):
+  - A fall speeds up (the `fall` ease, t squared). A catch slows down (the `out` ease). Nothing moves at a constant rate.
+  - A catching step lands about under the chest, which is ahead of the hips while the body leans. A step that lands under the hips does not read as a catch.
+  - The body does not stop when it hits: the knee lands and the torso rocks forward and back; the chest lands and the legs keep rising for 0.3 s.
+  - Arms are never mirrored. In the stumble they swing in turn (one out, the other across the belly, then swapped). In the knee fall both go wide but one leads by 0.04 s and they keep working while the body hangs.
+  - Nothing holds still before the settle. If two keys of a track are the same, the part freezes and the eye sees it.
+  - A leg left behind rides up on its toe (the `legs` helper lifts a trailing ankle until the leg reaches it). It never stretches.
+- **Numbers from the study sheet** (a fall and stumble sheet Faizal shared 2026-11-26, measured cell by cell). The sheet does not mark the trip: about 0.5 s on its clock is our reading, and every "after the trip" time in the sheet column rests on it. Ours are set to these:
+
+| | sheet | ours (adult, 1.1 m/s) |
+|---|---|---|
+| Stumble: deepest dip of the head | 6 to 8 % of body height, 0.3 s after the trip | 9.5 %, at 0.3 s |
+| Stumble: most forward lean | about 14 degrees past rest, at 0.3 s | 16 degrees, at 0.32 s |
+| Stumble: upright again | 0.85 s after the trip, one hand still up | 0.92 s, the arm down by 1.3 s |
+| Knee fall: knee lands | 0.85 s after the trip, the body 18 % lower | 0.88 s, 24 % lower |
+| Knee fall: arms | wide by 0.3 s (span 0.65 body heights), down between 0.85 and 1.5 s | the same times |
+| Faceplant: tip to flat | 0.32 s, speeding up (26 degrees at 0.16 s); a curve fitted to two frames | 0.33 s |
+| Faceplant: legs after the hit | keep rising for 0.3 s, flat again 0.8 s after | the same times |
+
+- **Check a move on frame runs, not stills**, from the side and from the front:
+
+```bash
+scripts/sheet.sh "move&m=stumble&v=-90&a=-0.5&n=12&rows=7" 4320,3920 out/toon3d/stumble_side.png 12x7@30   # 84 frames, also writes the mp4
+scripts/sheet.sh "move&m=stumble&ts=-0.1,0.12,0.3,0.5,0.85,1.5,2.8" 2520,1120 out/toon3d/stumble_keys.png   # the sheet's own times, side over front
+```
+
+  The ground stripes move with the travel, so a planted foot stays on its stripe. The page title holds one line per frame (travel, root height, head height, each foot's world z and height, each foot's world pitch from -180 to 180): read it with Chrome's `--dump-dom` and look for a planted foot that moves, or a height or a foot angle that jumps in one frame. The largest foot-angle changes left are fast moves, not jumps: 21 degrees in a frame on the freed foot in the stumble's first catching step (32 on the kid), and 29 as the feet flop over in the frame after the faceplant hits.
+- **Limits.** Tuned on the adult build at 1.1 m/s only. Six other cases were run once after the last fix and read on numbers and one side view each, not tuned: stumble and knee fall on the kid and at 0.75 m/s, faceplant on the kid and on the stout build at 1.4 m/s. Feet stay planted (at most 0.012 m of slide; the knee fall's caught foot drags on purpose) and the body comes to rest. Lying after the faceplant, the head centre sits 0.25 m up on the kid (head radius 0.26) and 0.31 m on the stout build (radius 0.27, so about 4 cm clear of the ground: the lying angle was fitted to the adult). Nothing slower than 0.75 m/s was run. The trip is always the left foot. The moves assume flat ground. The walk cycle itself is unchanged. `place3` and the snippet above were not run in a render: the test page keeps the character at the origin. Its maths was read against the rig's yaw code and matches, so planted feet should hold at any yaw, but that is not measured. The faceplant ends lying face-down, which needs a camera clear of the head.
 
 ### Pose fields
 
@@ -181,22 +235,68 @@ The engine and the poses never change for a new design.
 
 ## In a film
 
-- **Mount:**
-  - The owner's set builds the character once: `buildCharacter(design)`.
-  - It adds `ch.root` to its group and calls `ch.pose(...)` in `update(f)` from the frame number only, so render chunks agree.
-  - The character uses its own materials and outline. Add `ch.root` to the `NOINK` layer when the ink pass is on (look A), or it gets a second outline.
-- **Light:** copy the world's sun direction into `SUN` every frame, so the shadow step falls on the side the set is lit from.
+Tested in a real film render on 2026-11-26 (look B, eight role presets and one crew card, five shots: `~/Social/reports/research/2026-11-26-wardrobe.md` "Film test").
+
+- **Mount:** `const { ch, g, ready } = mount3(root, design)` (`film3d.ts`) in the owner's set, once.
+  - Move and turn `g`. `ch.pose()` resets `ch.root`'s own position and yaw on every call.
+  - In `update(f)`: place `g`, call `ch.pose(...)` from the frame number only, then `ready()`.
+  - `ready()` puts every mesh on the `NOINK` layer (layers are not inherited, and a pose can add meshes) and makes the solid meshes cast shadows. Without it the character has no shadow and floats.
+- **Light:** give the place one key direction, `registerLight("name", { preset: { sunWorld: DIR } })`, and copy the same vector into `SUN` every frame: `SUN.set(...DIR).normalize()`. The shadow step, the thick side of the line and the cast shadow then agree. A camera-relative sun (`az` / `el`) has no vector to copy.
+- **Lens blur:** a 3D character is blurred by depth like the set, part by part. A card is one flat plane, so it is sharp all over or soft all over. Put the focus point on the head.
+- **Soft close-ups (open fault, 2026-11-26):** with the AO pass on (the look B default) the lens blur softens whoever is in focus by about 2 px, cards too. The cause is not found. Until it is, render a close-up with `post: { ao: false }` or with the lens off.
+- **Checked there:** the same frame renders pixel-identical alone and after other frames; the head outline measures 4.2 % (lit side) and 5.3 % (dark side) of the head width with AO and the lens blur off (sheets: 4.3 and 5.8); the chin line holds in a close-up, from a low and a high camera, with two bodies overlapping 0.25 m apart and 0.28 m from a wall.
+- **Cost:** with eight characters on screen, about 3.3 s for one 1080x1920 still and 86 s for a 300-frame clip.
 - **Card-era tools that do not apply yet:**
   - `viewFor()`: no views needed, the model turns.
   - `crownOf()` and the number tags: use `ch.joints().head` plus the head radius instead.
   - The `act()` overshoot in the life layer: use `act3` with the `back` ease.
-  - plan_lint 9 BODY and 10 SAFE: they read cards. Tag shots with a 3D character `skip: toon3d` until the checks learn models.
+  - plan_lint 9 BODY and 10 SAFE read cards only: they pass without looking at a 3D character. Check those shots by eye.
   - Blinks: pass `lid` from `lidAt()`.
 
-## Status (2026-11-25)
+## The 360 check (`scripts/spin_check.py`, 2026-11-26)
+Turn a character through a full circle and measure every edge, instead of judging a few angles by eye:
 
-- **Built:** the engine, about 60 poses, the cycles, and the default design, ricks (chibi, tall and sticker are parked), the face engine and the hair engine. Tested on the turn, poses, designs, loop, ricks, sticker, faces and hair sheets only.
-- **Not yet used in a rendered film:** the first one is the US immigrants film. Expect fixes there to come back here.
+```bash
+cd templates/engine
+python3 scripts/spin_check.py out/spin builds hair hats outfits roles faces   # all 65 pieces, about 25 minutes
+python3 scripts/spin_check.py out/spin hats:4 hair:3                          # picked rows of a set
+```
+
+It renders `?p=spin` twice per character (ink hulls pure green; every part one flat colour) at 24 angles x 3 camera heights and reports, per character and per pair of parts:
+- **bare**: an edge with no ink beside it (outer silhouette, or where one part crosses another),
+- **thin**: an edge whose line is under 45 % of the character's usual width,
+- **gap**: a thin sliver of background inside the figure.
+
+Parts filled with the line colour (ink limbs, hands, shoes, the hairline strip, hat rings) count as a line themselves. It writes a JSON and a marked picture of the worst eight cells (red bare, yellow thin, blue gap) per character. Needs numpy, scipy and pillow. `SPIN_KEEP=1` keeps the two renders, to re-measure without rendering again.
+
+It finds candidates; look at the picture before calling one a fault. Standing pose only: poses are not swept.
+
+**Result of the first sweep (2026-11-26).** Measured on the same 57 of the 65 pieces before and after the fixes (standing pose, 72 views each, pixels summed over all views):
+
+| | before | after |
+|---|---|---|
+| bare outer silhouette | 119,665 | 3,285 |
+| bare join between two colours | 1,727,732 | 473,506 |
+| bare join inside one colour | 619,339 | 378,429 |
+| thin line | 293,911 | 125,563 |
+| gap | 305,710 | 44,059 |
+
+A second pass added an ink ring under five hat brims, counted on top of the table: bowler 21,070 to 1,033 bare, top hat 10,710 to 477, bucket 32,512 to 13,899, sun hat 29,222 to 338, cowboy 11,086 to 159. The checker counts any ink-coloured part as a line, so these rings were also looked at in plain renders from below, eye level and above.
+
+Left as it is (known, not fixed):
+- No line where a bun, a tail tie, a beret or a headband meets the hair.
+- The other hats against the hair or the head: hard hat, chef, crown, mortarboard, party, visor, cap, beanie, police (8,000 to 36,000 px each).
+- Long hair strands against each other, and the dress waist: one colour, so they read as one shape.
+- A few pixels where an arm crosses the edge of the body. From a low 3/4 camera the far arm shows through the chest more.
+- From more than 15 degrees below, the line under the head thins again.
+- A low camera on a character within about 0.5 m of a wall can sink the chest into the wall.
+- Small gaps on spiky hair (8,500 px), the cap (3,600) and the mortarboard (3,900).
+- From about 12 degrees above, a pale strip shows under the brim of the bowler, top hat, sun hat and cowboy hat. It is forehead skin, not a gap (read in the flat-colour render of the bowler): the brim ring, 4 px of forehead, then a thin dark line on the face. It is in the renders from before the rings too. Where that thin line comes from was not traced.
+
+## Status (2026-11-26)
+
+- **Built:** the engine, about 60 poses, the cycles, three one-shot moves (stumble, knee fall, faceplant), and the default design, ricks (chibi, tall and sticker are parked), the face engine, the hair engine and the wardrobe. Tested on the sheets and in one film render (above).
+- **Not yet used in a published film.** Expect more fixes from the first one.
 - **Known gaps:**
   - Lying face-down needs a camera clear of the head.
   - There is no back-of-head face drawing.
@@ -232,7 +332,7 @@ Clothes, hats, hair and face extras for the Ricks build. Measured study: `~/Soci
 - **`hat`**: 16 kinds (`cap`, `beanie`, `bowler`, `hardhat`, `chef`, `police`, `tophat`, `crown`, `bucket`, `sunhat`, `mortarboard`, `headband`, `party`, `beret`, `visor`, `cowboy`). Hats sit low and the brows drop under them. Under a closed hat the hair above the hat's edge tucks inside the skull (`cap.top` in the hair engine).
 - **`hair`**: `{ color, style }`, 9 styles (`short`, `side`, `bob`, `long`, `bun`, `ponytail`, `pigtails`, `buns`, `spiky`). **`face`**: `glasses: "round" | "square" | "shades"`, `moustache`, `beard`. **`wear`**: `headset`, `earrings`.
 - **Role presets** (`designs3d.ts`): `ricksDesign(roleRicks("builder", seed))`. 16 roles: builder, chef, doctor, office, boss, police, farmer, mechanic, student, waiter, scientist, teacher, tourist, courier, shopper, artist. The role fixes the clothes; the seed picks skin, hair and temper.
-- **Self-check** (no browser): `node_modules/.bin/esbuild scripts/wardrobe_check.ts --bundle --platform=node --log-level=error | node`. It checks: at most 5 marks, the same seed gives the same person, brows clear of every hat, and no preset rebuilds the reference's own character.
+- **Self-check** (no browser): `node_modules/.bin/esbuild scripts/wardrobe_check.ts --bundle --platform=node --log-level=error | node`. It checks: at most 5 marks, the same seed gives the same person, no clothes line stroked without a width (that painted a body black), brows clear of every hat, and no preset rebuilds the reference's own character.
 - **Hat building rules** (each one fixed a real fault): a thin brim is a flattened ball (`disc`), and every cylinder is welded (`cyl`), because a bold ink hull splits on hard edges into stray lines; a crown must be wider than the skull at its base, or the head shows between brim and crown; a closed hat must rise above the crown of the head.
 - **Our characters only.** Never overalls + a plaid patch + a red panelled cap on one figure (their character). Head covers (hijab, turban, headscarf) are not built yet.
 - Known limits: a seated short skirt reads as a wide ring; the visor band sinks a little into the hair; hair shows between the points of the crown; outfits are checked standing, crossArms and sit only.
@@ -245,5 +345,8 @@ Design fields in `toon3d.ts` that make a 3D model read as a drawn card:
 - `inkBias`: heavier line on the shadow side.
 - A part filled with the line colour (ink limbs, ink hands, ink shoes) gets no outline. A bold outline on a thin part turns it into a fat tube and saws into what it touches.
 - `bodyBack` (metres): the top of the torso sits further back in depth only; the picture does not move. The push grades in over the upper half of the torso (0.5 to 0.8 of its height), so the head keeps its full outline under the chin. It needs about torso depth + 0.1 m (the inner edge of the head's outline sits about 0.1 m behind the head centre). Never push the legs or the whole torso: a pushed part sinks behind any floor, seat or desk edge it touches. Put the shoulders on the torso's edge (`shW` = `torsoW`): further in, hanging arms show as stubs over the shirt; further out, a raised arm floats off the body.
+- **The push grows with the view on its own** (`PUSH_K` in `toon3d.ts`, measured 2026-11-26). A camera below the body sees the chest further in front of the head's lower outline, so a fixed push lost the line under the head: 0.26 m holds at eye level, 12 degrees below needs about 0.45. The push grows with how far the body's up axis leans away from the lens, up to 15 degrees (x1.9), and only for an upright body (a lying one would sink into the floor). From the side it is 22 % more, because the torso is as deep there as it is wide. Limits: from more than 15 degrees below the line under the head thins again, and a low camera on a character standing within about half a metre of a wall can sink the chest into that wall.
+- **A hull only outlines a silhouette.** It draws no line along an open edge (a skirt hem), where a piece sits on another (a hat on the head) or where two pieces meet (a hat band on its crown). Those edges need their own ink: the hairline has a strip (`hair3d.ts`), every hat edge a ring (`line()` in `hatPart`), the skirt hem a tube rebuilt each pose (`hemGeo` in `toon3d.ts`). A new piece that sits on the head or body needs the same.
+- **A hull must be a closed shell.** Where a piece is open (the hair cap at the hairline, a strand's two ends) a ray leaves through the opening, meets no far side, and the outline lifts off as a loose arc from behind. `closedShell(geo, apex?)` returns a copy with every open edge closed by a fan: give it to the hull only (`hull.geometry = closedShell(shell, centre)`), or to fill and hull when the open end itself shows as a dark hole (strands). Not for a piece whose vertices move each pose (the skirt): the copy would not follow.
 - `deform` welds the normals of doubled seam vertices. Any new geometry that gets an ink hull after `computeVertexNormals` needs `weldNormals`, or the outline cracks along the seam.
-- Known limits: an arm behind the back can show over the torso near its edge, and in 3/4 views the far shoulder shows as a small ink dot on the torso's edge (both come from the depth push); the depth push is not yet tested in a film with lens blur or depth passes; from the side and back the hair edge on the cheek is jagged with thin pale lines (the hair shell's tucked flap crossing the skull; a meridian-snap rewrite on 2026-11-26 flattened the fringe and was reverted).
+- Known limits: an arm behind the back can show over the torso near its edge, and in 3/4 views the far shoulder shows as a small ink dot on the torso's edge (both come from the depth push); the depth push held in the film test with lens blur and AO on. The hairline is an open edge on the hair shell with an ink strip under it (2026-11-26): it replaced the tucked flap, whose edge followed the mesh rows and looked cracked from the side and back at film size. This changes the look: the fringe no longer stands off the forehead as a flap, so it reads flatter on every design. Under a closed hat the strip stops at the hat edge.

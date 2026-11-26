@@ -7,6 +7,7 @@
 // pieces stay out of the ground scan.
 import * as THREE from "three";
 import type { Kit, Part, Pose3 } from "./toon3d";
+import { closedShell, deform } from "./toon3d";
 
 export type HairExtra =
   | { kind: "ponytail"; at?: number; len?: number; thick?: number }
@@ -49,7 +50,9 @@ const strandGeo = (pts: THREE.Vector3[], r0: number, taper: number, flat: number
     for (let j = 0; j <= rs; j++) { const ix = i * (rs + 1) + j; q.fromBufferAttribute(pa, ix).sub(c);
       const b = fr.binormals[i], db = q.dot(b); q.addScaledVector(b, db * (flat - 1)).multiplyScalar(f).add(c); pa.setXYZ(ix, q.x, q.y, q.z); }
   }
-  geo.computeVertexNormals(); return geo;
+  // both ends capped: an open end is a dark hole, and its hull throws loose lines. Normals are welded along the seam first and kept as they are (straight out
+  // from the strand), so the hull does not rise over the capped root: that drew a hard line across the back of the head where long strands start
+  return closedShell(deform(geo, () => {}));
 };
 type Hang = { pivot: THREE.Group; rest: THREE.Vector3; hang: number; sway: number };
 
@@ -64,18 +67,44 @@ export const hairPart = (H: HairSpec): Part => ({
     // ---- the cap ----
     // the shell reaches low all round; its lower edge runs from the front hairline (bang points) past the side (sideY)
     // to the nape (napeY), so the back of the head is always covered. cover only bounds the sphere
-    const shell = k.deform(new THREE.SphereGeometry(R * C.volume, 48, 36, 0, Math.PI * 2, 0, Math.PI * Math.max(C.cover, 0.9)), (p) => {
-      const fz = p.z / (R * C.volume), ax = Math.abs(p.x) / R;
-      const per = C.bangs > 0 ? 1.6 / C.bangs : 1, ph = Math.atan2(p.x, p.z) / per + 0.5, f = C.bangs > 0 ? Math.abs(ph - Math.floor(ph) - 0.5) * 2 : 0;
+    // The hairline is an open edge ON the shell: every vertex below it moves onto the hairline curve itself, so the
+    // edge is a smooth line. (A tucked flap made the edge follow the mesh rows: a cracked stair-step at film size.)
+    const RV = R * C.volume;
+    const lineY = (x: number, z: number) => { const fz = z / RV, ax = Math.abs(x) / R;
+      const per = C.bangs > 0 ? 1.6 / C.bangs : 1, ph = Math.atan2(x, z) / per + 0.5, f = C.bangs > 0 ? Math.abs(ph - Math.floor(ph) - 0.5) * 2 : 0;
       let front = R * (C.hairline + C.arch * ax * ax + C.depth * f ** 1.5);
-      if (C.part) front -= R * 0.2 * Math.abs(C.part) * Math.max(0, -Math.sign(C.part) * p.x / R);
-      const side = R * (C.napeY + (C.sideY - C.napeY) * sm(-0.5, 0.0, fz)), minY = side + (front - side) * sm(0.05, 0.4, fz);
-      // below the hairline the shell is a flat flap; tuck it inside the skull, or its outline shows as a second line beside the head's
-      if (p.y < minY) { p.y = minY + (p.y - minY) * 0.1; p.x *= 0.94; p.z *= 0.94; }
-      if (C.top !== undefined && p.y > R * C.top) p.multiplyScalar(0.7);
-      p.x *= C.wide; p.z *= 0.93;
+      if (C.part) front -= R * 0.2 * Math.abs(C.part) * Math.max(0, -Math.sign(C.part) * x / R);
+      const side = R * (C.napeY + (C.sideY - C.napeY) * sm(-0.5, 0.0, fz));
+      return Math.min(side + (front - side) * sm(0.05, 0.4, fz), RV * 0.985); };
+    // the hairline height at a longitude, found from the same start for a whole column so the column collapses to one point
+    const edgeY = (lon: number) => { const sn = Math.sin(lon), cs = Math.cos(lon); let y = 0;
+      for (let i = 0; i < 8; i++) { const rh = Math.sqrt(RV * RV - y * y); y = lineY(rh * sn, rh * cs); } return y; };
+    const fin = (p: THREE.Vector3) => { if (C.top !== undefined && p.y > R * C.top) p.multiplyScalar(0.7); p.x *= C.wide; p.z *= 0.93; };
+    const shell = k.deform(new THREE.SphereGeometry(RV, 72, 54, 0, Math.PI * 2, 0, Math.PI * Math.max(C.cover, 0.9)), (p) => {
+      const lon = Math.round(Math.atan2(p.x, p.z) * 1e5) / 1e5, y = edgeY(lon);
+      if (p.y < y) { const rh = Math.sqrt(RV * RV - y * y); p.set(rh * Math.sin(lon), y, rh * Math.cos(lon)); }
+      fin(p);
     });
-    g.add(k.inked(shell, hm));
+    { // drop the triangles that collapsed onto the hairline
+      const ix = shell.index!, P = shell.attributes.position, keep: number[] = [], a = new THREE.Vector3(), b = new THREE.Vector3(), c = new THREE.Vector3();
+      for (let i = 0; i < ix.count; i += 3) { a.fromBufferAttribute(P, ix.getX(i)); b.fromBufferAttribute(P, ix.getX(i + 1)); c.fromBufferAttribute(P, ix.getX(i + 2));
+        if (b.sub(a).cross(c.sub(a)).length() > 1e-5 * R * R) keep.push(ix.getX(i), ix.getX(i + 1), ix.getX(i + 2)); }
+      shell.setIndex(keep);
+    }
+    // the cap is open at the hairline: close its ink hull down to the head centre, or the outline lifts off the hair as a loose arc from behind
+    { const cap = k.inked(shell, hm), hull = cap.children[1] as THREE.Mesh | undefined; if (hull) hull.geometry = closedShell(shell, v(0, 0, 0)); g.add(cap); }
+    { // an ink line along the hairline (the reference outlines hair against the skin): a strip on the shell's own sphere, tucked just under its edge.
+      // No strip where the hairline is under a hat (the shell is shrunk there): a quad there is a stray sliver
+      const N = 72, rr = RV * 0.997, pos: number[] = [], idx: number[] = [], ys: number[] = [], P: THREE.Vector3[] = [], q = new THREE.Vector3(), t = new THREE.Vector3();
+      const shown = (y: number) => C.top === undefined || y + 0.02 * R < R * C.top;
+      for (let i = 0; i <= N; i++) { const lon = -Math.PI + (i / N) * Math.PI * 2, y = Math.max(-rr * 0.98, Math.min(rr * 0.98, edgeY(lon))), rh = Math.sqrt(rr * rr - y * y); ys.push(y); P.push(new THREE.Vector3(rh * Math.sin(lon), y, rh * Math.cos(lon))); }
+      // the strip is offset across the hairline (not straight down), so it keeps its width where the hairline runs steeply at the temples
+      const put = (c: THREE.Vector3, side: THREE.Vector3, d: number) => { q.copy(c).addScaledVector(side, d).setLength(rr); pos.push(q.x * C.wide, q.y, q.z * 0.93); };
+      for (let i = 0; i <= N; i++) { t.subVectors(P[i === N ? 1 : i + 1], P[i === 0 ? N - 1 : i - 1]).cross(P[i]).normalize(); put(P[i], t, -0.01 * R); put(P[i], t, 0.07 * R); }
+      for (let i = 0; i < N; i++) if (shown(ys[i]) && shown(ys[i + 1])) idx.push(i * 2, i * 2 + 1, i * 2 + 3, i * 2, i * 2 + 3, i * 2 + 2);
+      const geo = new THREE.BufferGeometry(); geo.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3)); geo.setAttribute("uv", new THREE.Float32BufferAttribute(new Float32Array(pos.length / 3 * 2), 2)); geo.setIndex(idx); geo.computeVertexNormals();
+      if (idx.length) g.add(k.inked(geo, k.toon(k.D.colors.line ?? "#241726", 1), undefined, undefined, false, false));
+    }
     // ---- side curtains (static: they sit on the cheeks) ----
     if (H.sides) for (const s of [-1, 1]) {
       const L = H.sides.len ?? 0.6, w = H.sides.width ?? 0.27, fl = H.sides.flare ?? 0, tp = fl ? 0.8 : 0.2;

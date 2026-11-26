@@ -1,9 +1,9 @@
 // toon3d test sheet (cartoon-3d-short skill, 2026-11-25). All on ricksDesign, the default:
-// ?p=ricks (turntable, cast, 12 poses) | ?p=turn (turntables) | ?p=poses (every preset at 3/4) | ?p=loop (64-frame motion grid) | ?p=designs (adult, stout, kid)
+// ?p=ricks (turntable, cast, 12 poses) | ?p=turn (turntables) | ?p=poses (every preset at 3/4) | ?p=loop (64-frame motion grid) | ?p=walk (walk cycle, 4 views, foot slide) | ?p=move (stumble, knee fall, faceplant: side and front frame runs) | ?p=spin (360 check: 24 angles x 3 camera heights) | ?p=designs (adult, stout, kid)
 // ?p=faces (emotions) | ?p=ricksdbg (heads tall). Parked pages (chibi and sticker, not in use): ?p=sticker | ?p=stickerdbg | ?p=hair
 import * as THREE from "three";
 import { buildCharacter, Character, Pose3, mix3, layer3 } from "../src/videos/bank/toon3d/toon3d";
-import { POSES3, PoseName3, cycles3, act3 } from "../src/videos/bank/toon3d/poses3d";
+import { POSES3, PoseName3, cycles3, act3, strideOf, moves3 } from "../src/videos/bank/toon3d/poses3d";
 import { ricksDesign, Ricks, TEMPERS, ROLES, Role, roleRicks } from "../src/videos/bank/toon3d/designs3d";
 import { perform, chatter, blink, eyes, MOUTHS } from "../src/videos/bank/toon3d/acting3d";
 import { resolveFace } from "../src/videos/bank/toon3d/face3d";
@@ -45,6 +45,7 @@ const SETS: Record<string, [string, Ricks][]> = {
   hats: HATS.map(([kind, color, accent]) => [kind, { ...BASE, hat: { kind: kind as any, color, accent, badge: kind === "cap" } }]),
   hair: (["short", "side", "bob", "long", "bun", "ponytail", "pigtails", "buns", "spiky"] as const).map((style) => [style, { ...BASE, hair: { color: "#5a3b2a", style } }]),
   roles: (Object.keys(ROLES) as Role[]).map((role, i) => [role, roleRicks(role, i)]),
+  builds: (["adult", "stout", "slim", "kid"] as const).map((b) => [b, { ...BASE, build: b === "adult" ? undefined : b }]),
   faces: [
     ["round glasses", { ...BASE, face: { glasses: "round" } }], ["square glasses", { ...BASE, face: { glasses: "square" } }], ["shades", { ...BASE, face: { glasses: "shades" } }],
     ["moustache", { ...BASE, face: { moustache: true } }], ["beard", { ...BASE, face: { beard: true, moustache: true } }], ["headset", { ...BASE, wear: ["headset"] }],
@@ -98,13 +99,77 @@ if (p === "wardrobe") {
   const k = ch(WORKER);
   for (let f = 0; f < N; f++) {
     const t = f / 16; let pose: Pose3;
-    if (t < 1.5) { pose = { ...cycles3.walk(t / 0.75), yaw: -60 + 40 * t, z: -1.2 + 0.8 * t, x: 0.45 - 0.3 * t }; }
+    if (t < 1.5) { pose = { ...cycles3.walk((Math.hypot(0.8, 0.3) * t) / strideOf(k), 1, k), yaw: -60 + 40 * t, z: -1.2 + 0.8 * t, x: 0.45 - 0.3 * t }; }
     else if (t < 2.6) { const w = mix3({ yaw: 0, z: 0, x: 0 }, { ...cycles3.wave(t * 1.4), expr: "grin", yaw: 0, z: 0, x: 0 }, Math.min(1, (t - 1.5) / 0.25), k); pose = w; }
     else if (t < 3.2) pose = { ...act3([[2.6, { expr: "grin" }], [2.85, "facepalm", "back"]], t, k), expr: "sad", z: 0, x: 0 };
     else pose = { ...cycles3.jump((t - 3.2) / 0.8, k), expr: "grin" };
     k.pose(pose); blob.position.set(pose.x ?? 0, 0.002, pose.z ?? 0); shoot(20 * Math.sin(t * 0.8), 8, 5.6, 1.0);
     cell((f % cols) * CW, Math.floor(f / cols) * CH);
   }
+}
+if (p === "walk") {
+  // ?p=walk&b=adult|stout|slim|kid|dress (&s=stride scale, &z=1 frames the feet, &v=0..3 for a film grid of one view): 8 phases x side, 3/4, front, back. The ground stripes move one stride per cycle,
+  // so a planted foot stays on its stripe. Each row label gives the worst slide of a grounded foot over the cycle (m)
+  const b = Q.get("b") ?? "adult", N = 8, views: [string, number][] = [["side", 90], ["3/4", 40], ["front", 0], ["back", 180]];
+  const spec: Ricks = b === "dress" ? { top: "#f3f1ec", outfit: { kind: "dress", color: "#2f7f8a", pattern: "dots" }, hair: { color: "#3a2a22", style: "bob" } } : { ...OFFICIAL, build: b === "adult" ? undefined : b as any };
+  const k = ch(spec), kk = +(Q.get("s") ?? 1), stride = strideOf(k, kk), stripes = new THREE.Group();
+  for (let i = -30; i <= 30; i++) { const m = new THREE.Mesh(new THREE.PlaneGeometry(3, 0.03), new THREE.MeshBasicMaterial({ color: i % 5 ? "#9fb08c" : "#6f8a5c" })); m.rotation.x = -Math.PI / 2; m.position.set(0, 0.003, i * 0.2); stripes.add(m); }
+  scene.add(stripes); blob.visible = false;
+  // slide: how far a foot moves over the ground between samples while it is the lower one (root travel added back); 0 = planted
+  const M = 96, slide = [0, 0]; let bob = [Infinity, -Infinity], ank = [Infinity, -Infinity]; const run = (i: number) => (k.pose(cycles3.walk(i / M, kk, k)), k.joints());
+  for (let i = 0; i < M; i++) { const j0 = run(i), j1 = run(i + 1); bob = [Math.min(bob[0], j0.head.y), Math.max(bob[1], j0.head.y)];
+    ([["footL", 0], ["footR", 1]] as const).forEach(([f, n]) => { const o = n ? "footL" : "footR";
+      if (j0[f].y <= j0[o].y + 0.003 && j1[f].y <= j1[o].y + 0.003) { slide[n] += Math.abs(j1[f].z - j0[f].z + stride / M); ank = [Math.min(ank[0], j0[f].y), Math.max(ank[1], j0[f].y)]; } }); }
+  const note = `${b} walk: ${stride.toFixed(2)} m a cycle, foot slide L ${slide[0].toFixed(3)} R ${slide[1].toFixed(3)} m, head bob ${(bob[1] - bob[0]).toFixed(3)} m, standing ankle height ${ank[0].toFixed(3)}..${ank[1].toFixed(3)} m`;
+  const mv = Q.get("v");
+  if (mv) { // ?v=0..3: one view as a 48-frame film grid (8 x 6, two cycles at 24 frames each): ffmpeg untile=8x6 at 30 fps
+    out.width = CW * 8; out.height = CH * 6;
+    for (let f = 0; f < 48; f++) { k.pose(cycles3.walk(f / 24, kk, k)); stripes.position.z = -((f / 24) * stride) % 1; shoot(views[+mv][1], 8, 5.4, 0.95); cell((f % 8) * CW, Math.floor(f / 8) * CH); }
+  } else {
+    out.width = CW * N; out.height = CH * views.length; g.fillStyle = "#c9dbe6"; g.fillRect(0, 0, out.width, out.height);
+    views.forEach(([vn, yaw], r) => { for (let i = 0; i < N; i++) { k.pose(cycles3.walk(i / N, kk, k)); stripes.position.z = -((i / N) * stride) % 0.2; if (Q.get("z")) shoot(yaw, 4, 1.5, 0.2); else shoot(yaw, 6, 5.4, 0.95); cell(i * CW, r * CH, i ? `${i / N}` : vn); } });
+  }
+  label(note, 10 * K, CH - 14 * K, 20 * K); document.title = note;
+}
+if (p === "move") {
+  // ?p=move&m=stumble|kneeFall|faceplant: a one-shot move as rows of frames, one row set per camera. &v=-90,0 camera yaws (-90 = from its side, facing right; 0 = front).
+  // &ts=-0.1,0.12,0.3 picks the times (s from the trip); else &a= first time (-0.4), &n= frames a row (12), &rows= rows a view (1), &fps= (30). &sp= walking speed (1.1), &b= build, &d= camera distance.
+  // The ground stripes move with the travel, so a planted foot stays on its stripe. The title carries one line per frame: travel, root height, head height, each foot's world z and height, each foot's world pitch (+ = toes up).
+  const mName = (Q.get("m") ?? "stumble") as keyof typeof moves3, sp = +(Q.get("sp") ?? 1.1), b = Q.get("b") ?? "adult", flat = mName === "faceplant", dist = +(Q.get("d") ?? (flat ? 8.4 : 5.6));
+  const k = ch({ ...OFFICIAL, build: b === "adult" ? undefined : b as any }), views = (Q.get("v") ?? "-90,0").split(",").map(Number), cols = +(Q.get("n") ?? 12);
+  const ts = Q.get("ts") ? Q.get("ts")!.split(",").map(Number) : Array.from({ length: cols * +(Q.get("rows") ?? 1) }, (_, i) => +(Q.get("a") ?? -0.4) + i / +(Q.get("fps") ?? 30));
+  const stripes = new THREE.Group(), per = Math.ceil(ts.length / cols), log: string[] = [], wp = new THREE.Vector3(), wq = new THREE.Quaternion(); let fo: THREE.Object3D[] | undefined;
+  const footAt = (at: THREE.Vector3) => { let hit: THREE.Object3D | undefined; k.root.traverse(o => { if (!hit && o.getWorldPosition(wp).distanceTo(at) < 1e-6) hit = o; }); return hit!; };
+  const tip = (o: THREE.Object3D) => { wp.set(0, 0, 1).applyQuaternion(o.getWorldQuaternion(wq)); return (Math.atan2(wp.y, wp.z) * 180 / Math.PI).toFixed(1); }; // world pitch of a foot, + = toes up, -180..180 (past 90 = toes pointing back)
+  for (let i = -40; i <= 40; i++) { const m = new THREE.Mesh(new THREE.PlaneGeometry(4, 0.03), new THREE.MeshBasicMaterial({ color: i % 5 ? "#9fb08c" : "#6f8a5c" })); m.rotation.x = -Math.PI / 2; m.position.set(0, 0.003, i * 0.2); stripes.add(m); }
+  scene.add(stripes); blob.visible = false; out.width = CW * Math.min(cols, ts.length); out.height = CH * per * views.length;
+  views.forEach((yaw, vi) => ts.forEach((t, i) => {
+    const pose = moves3[mName](t, k, sp), go = pose.z ?? 0, back = 0.5 * Math.sin((pose.pitch ?? 0) * Math.PI / 180); // a lying body is framed around its middle
+    k.pose({ ...pose, z: -back }); stripes.position.z = -((go + back) % 1);
+    if (!vi) { const j = k.joints(), f = (n: number) => n.toFixed(3); log.push(`${t.toFixed(3)} go ${f(go)} rootY ${f(k.root.position.y)} head ${f(j.head.y)} L ${f(j.footL.z + go + back)} ${f(j.footL.y)} R ${f(j.footR.z + go + back)} ${f(j.footR.y)} chest ${f(j.chest.z + back)} tip ${tip((fo ??= [footAt(j.footL), footAt(j.footR)])[0])} ${tip(fo[1])}`); }
+    shoot(yaw, 6, dist, flat ? 0.8 : 0.95); cell((i % cols) * CW, (vi * per + Math.floor(i / cols)) * CH, `${t.toFixed(2)}s`);
+  }));
+  document.title = log.join("|");
+}
+if (p === "spin") {
+  // the 360 check: ?p=spin&set=builds|hair|hats|outfits|roles|faces&i=N: 24 yaws (15 deg steps) x 3 camera heights, 12 x 6 cells (window 4320,3360 x k); &pt=-30,-12,6 picks other camera heights.
+  // &m=1: ink hulls pure green on a key colour (a missing outline is an edge with no green beside it). &m=2: every part one flat colour, hulls and
+  // decals hidden (which part an edge belongs to); the title lists colour -> part. scripts/spin_check.py reads the two.
+  const [name, spec] = SETS[Q.get("set") ?? "builds"][+(Q.get("i") ?? 0)], M = +(Q.get("m") ?? 0), k = ch(spec), parts: string[] = [];
+  if (M) { scene.background = new THREE.Color("#ff00ff"); ground.visible = blob.visible = false; }
+  const V = [40, 90, 140, 190, 240], sock = Object.entries(k.sockets), lineHex = new THREE.Color(k.design.colors.line ?? "#2a2230").getHexString();
+  const prep = () => M && k.root.traverse((o) => { const m = o as THREE.Mesh, mat = m.material as any; if (o.userData.spin) return; o.userData.spin = 1;
+    if ((o as any).isSprite) { o.visible = false; return; } if (!m.isMesh) return;
+    if (mat.uniforms?.uW) { if (M === 2) m.visible = false; else { m.material = mat.clone(); (m.material as any).uniforms.uCol.value = new THREE.Color("#00ff00"); } return; }
+    if (M !== 2) return; if (mat.transparent) { m.visible = false; return; }
+    const n = parts.length, rgb = [V[n % 5], V[Math.floor(n / 5) % 5], V[Math.floor(n / 25) % 5]], col = new THREE.Color().setRGB(rgb[0] / 255, rgb[1] / 255, rgb[2] / 255, THREE.SRGBColorSpace);
+    const base = (mat.uniforms?.uBase?.value ?? mat.color).getHexString(); let at = "root"; for (let q: THREE.Object3D | null = o; q; q = q.parent) { const h = sock.find((e) => e[1] === q); if (h) { at = h[0]; break; } }
+    parts.push(`${rgb.join(",")}=${at}:${base === lineHex ? "ink" : "#" + base}:${m.geometry.type.replace("Geometry", "")}`);
+    const c = mat.clone(); if (c.uniforms) { c.uniforms.uBase.value = col; c.uniforms.uShade.value = col.clone(); c.uniforms.uUseMap.value = 0; } else { c.color = col; c.map = null; } m.material = c; });
+  const pitches = (Q.get("pt") ?? "-12,6,32").split(",").map(Number); out.width = CW * 12; out.height = CH * 6;
+  k.pose({ expr: "neutral" }); prep();
+  pitches.forEach((pt, pi) => { for (let i = 0; i < 24; i++) { shoot(i * 15, pt); cell((i % 12) * CW, (pi * 2 + Math.floor(i / 12)) * CH, M ? undefined : `${i ? "" : name + ": "}${i * 15}° / ${pt}°`); } });
+  document.title = `${name}|${parts.join("|")}`;
 }
 if (p === "designs") {
   // the same 12 poses on the three ricks builds (adult, stout, kid)

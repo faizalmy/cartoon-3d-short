@@ -130,10 +130,17 @@ export type PropDef = { build: (k: Kit) => THREE.Object3D; two?: boolean; dz?: n
 /** toward the key light, world space. A film sets this from its sun every frame */
 export const SUN = new THREE.Vector3(-0.55, 0.65, 0.55).normalize();
 const sunU = { value: SUN };
+// How much more than `bodyBack` the torso top is pushed, by view (measured 2026-11-26 with scripts/spin_check.py):
+// - a camera below the body sees the chest further in front of the head's lower outline (the ray climbs through it), so the line under the head went
+//   missing: 0.26 m holds at eye level, 12 deg below needs ~0.45. The push grows with how far the body's up axis leans away from the lens, up to 15 deg
+//   (x1.9). No further: a pushed part sinks behind whatever stands close behind it, and at 0.5 m that starts to be a wall.
+// - only for an upright body: a lying one seen from its feet would get the same term and sink into the floor it lies on.
+// - from the side the torso is as deep as it is wide: +22 % there, or the line under the head breaks in the middle.
+const PUSH_K = "(1.0 + 3.5 * min(0.26, max(0.0, -normalize(modelViewMatrix[1].xyz).z)) * max(0.0, normalize(modelMatrix[1].xyz).y)) * (1.0 + 0.22 * abs(normalize(modelViewMatrix[0].xyz).z))";
 const toonVS = /* glsl */ `
 varying vec3 vN; varying vec2 vUv; uniform float uPush; uniform vec2 uPushY;
 void main() { vN = normalize(mat3(modelMatrix) * normal); vUv = uv; vec4 mv = modelViewMatrix * vec4(position, 1.0); gl_Position = projectionMatrix * mv;
-  if (uPush != 0.0) { vec4 pn = projectionMatrix * vec4(mv.xy, mv.z - uPush * smoothstep(uPushY.x, uPushY.y, position.y), 1.0); gl_Position.z = pn.z / pn.w * gl_Position.w; } } // depth only: the picture does not move`;
+  if (uPush != 0.0) { vec4 pn = projectionMatrix * vec4(mv.xy, mv.z - uPush * ${PUSH_K} * smoothstep(uPushY.x, uPushY.y, position.y), 1.0); gl_Position.z = pn.z / pn.w * gl_Position.w; } } // depth only: the picture does not move`;
 const toonFS = /* glsl */ `
 uniform vec3 uBase; uniform vec3 uShade; uniform vec3 uSun; uniform sampler2D uMap; uniform float uUseMap; uniform float uSoft;
 varying vec3 vN; varying vec2 vUv;
@@ -179,7 +186,7 @@ const hullMat = (col: string, w: number, bias = 0, world = false, push = 0, py: 
           vec2 away = -normalize((viewMatrix * vec4(uSun, 0.0)).xy + vec2(1e-4)); // thick on the side away from the light
           float f = 1.0 + uBias * dot(normalize(n.xy + vec2(1e-4)), away);
           mv.xyz += n * uW * f * mix(max(-mv.z, 0.5), 1.0, uWorld); gl_Position = projectionMatrix * mv;
-          if (uPush != 0.0) { vec4 pn = projectionMatrix * vec4(mv.xy, mv.z - uPush * smoothstep(uPushY.x, uPushY.y, position.y), 1.0); gl_Position.z = pn.z / pn.w * gl_Position.w; } }`,
+          if (uPush != 0.0) { vec4 pn = projectionMatrix * vec4(mv.xy, mv.z - uPush * ${PUSH_K} * smoothstep(uPushY.x, uPushY.y, position.y), 1.0); gl_Position.z = pn.z / pn.w * gl_Position.w; } }`,
       fragmentShader: /* glsl */ `uniform vec3 uCol; void main() { gl_FragColor = vec4(uCol, 1.0);
       #include <colorspace_fragment>
       }` });
@@ -197,6 +204,28 @@ const weldNormals = (geo: THREE.BufferGeometry) => {
   for (let i = 0; i < p.count; i++) { const k = key(i), s = sum.get(k) ?? sum.set(k, [0, 0, 0]).get(k)!; s[0] += n.getX(i); s[1] += n.getY(i); s[2] += n.getZ(i); }
   for (let i = 0; i < p.count; i++) { const s = sum.get(key(i))!, l = Math.hypot(s[0], s[1], s[2]) || 1; n.setXYZ(i, s[0] / l, s[1] / l, s[2] / l); }
   return geo;
+};
+/** an ink hull is a shell seen from inside: where the shell is open (a hair cap ends at the hairline, a strand is an open tube), a ray that leaves
+ *  through the opening meets no far side, and the outline lifts off the piece as a loose arc (seen from behind and above, 2026-11-26). This returns a
+ *  copy with every open edge loop closed by a fan: to `apex` when given (a point inside the body), else to the loop's own middle (a flat cap, good
+ *  for the fill too: an open strand end shows as a dark hole). The fan reuses the edge's own vertices, so it moves out with the hull and leaves no
+ *  crack. Edges are matched by position, so a UV seam is not an opening. Normals are the caller's job (deform(geo, () => {}) recomputes and welds) */
+export const closedShell = (geo: THREE.BufferGeometry, apex?: THREE.Vector3) => {
+  const P = geo.attributes.position, ix = geo.index!, key = (i: number) => `${Math.round(P.getX(i) * 1e4)},${Math.round(P.getY(i) * 1e4)},${Math.round(P.getZ(i) * 1e4)}`;
+  const once = new Map<string, [number, number] | null>();
+  for (let i = 0; i < ix.count; i += 3) for (let e = 0; e < 3; e++) { const a = ix.getX(i + e), b = ix.getX(i + (e + 1) % 3), ka = key(a), kb = key(b); if (ka === kb) continue;
+    const k = ka < kb ? ka + "|" + kb : kb + "|" + ka; once.set(k, once.has(k) ? null : [a, b]); }
+  const open = [...once.values()].filter((e): e is [number, number] => !!e), up = new Map<string, string>();
+  const find = (k: string): string => { let r = k; while (up.has(r) && up.get(r) !== r) r = up.get(r)!; return r; };
+  for (const [a, b] of open) { const ra = find(key(a)), rb = find(key(b)); up.set(ra, rb); up.set(rb, rb); }
+  const loops = new Map<string, [number, number][]>(); for (const e of open) { const r = find(key(e[0])); (loops.get(r) ?? loops.set(r, []).get(r)!).push(e); }
+  const caps = [...loops.values()], g = new THREE.BufferGeometry(), n = P.count, idx = Array.from(ix.array as ArrayLike<number>);
+  caps.forEach((L, c) => L.forEach(([a, b]) => idx.push(b, a, n + c)));
+  for (const [name, at] of Object.entries(geo.attributes)) { const arr = new Float32Array(at.array.length + at.itemSize * caps.length); arr.set(at.array as ArrayLike<number>);
+    caps.forEach((L, c) => { if (name === "normal") arr.set([0, -1, 0], (n + c) * 3);
+      if (name === "position") { const m = apex ?? L.reduce((q, [a]) => q.add(new THREE.Vector3().fromBufferAttribute(P, a)), new THREE.Vector3()).divideScalar(L.length); arr.set([m.x, m.y, m.z], (n + c) * 3); } });
+    g.setAttribute(name, new THREE.BufferAttribute(arr, at.itemSize)); }
+  g.setIndex(idx); return g;
 };
 export const deform = (geo: THREE.BufferGeometry, f: (p: THREE.Vector3) => void) => {
   const p = geo.attributes.position, t = new THREE.Vector3();
@@ -407,6 +436,7 @@ export const buildCharacter = (D: Design): Character => {
   // ---- skirt: a swept surface around the two legs, same topology every pose ----
   const SK = D.skirt, SM = 16, SN = 40;
   let skirtGeo: THREE.BufferGeometry | null = null;
+  let hemGeo: THREE.BufferGeometry | null = null; const HEM = 6;
   if (SK) {
     skirtGeo = new THREE.BufferGeometry(); const idx: number[] = [], uv: number[] = [];
     for (let i = 0; i <= SM; i++) for (let j = 0; j <= SN; j++) uv.push(j / SN, 1 - i / SM);
@@ -419,6 +449,11 @@ export const buildCharacter = (D: Design): Character => {
     pelvis.add(inked(skirtGeo, mat));
     // a lining: without it the open hem of a short skirt shows the ink hull's far wall (a black hole when seated)
     pelvis.add(new THREE.Mesh(skirtGeo, new THREE.MeshBasicMaterial({ color: shadeOf(SK.color, 0.6), side: THREE.BackSide })));
+    // an ink line along the hem: the hem is an open edge, not a silhouette, so the hull leaves it bare (and its cut ends showed as spikes at the corners)
+    hemGeo = new THREE.BufferGeometry(); const hi: number[] = [];
+    for (let j = 0; j < SN; j++) for (let q = 0; q < HEM; q++) { const a0 = j * HEM + q, a1 = j * HEM + (q + 1) % HEM, b0 = a0 + HEM, b1 = a1 + HEM; hi.push(a0, b0, a1, b0, b1, a1); }
+    hemGeo.setIndex(hi); for (const nm of ["position", "normal"]) hemGeo.setAttribute(nm, new THREE.Float32BufferAttribute(new Float32Array((SN + 1) * HEM * 3), 3));
+    const hem = new THREE.Mesh(hemGeo, toon(line, 1)); hem.frustumCulled = false; pelvis.add(hem);
   }
   /** rebuild the skirt from the hip, knee and ankle of each leg (pelvis space) */
   const placeSkirt = (legPts: THREE.Vector3[][]) => {
@@ -442,6 +477,11 @@ export const buildCharacter = (D: Design): Character => {
       for (let j = 0; j <= SN; j++) { const th = (j / SN) * Math.PI * 2; // j = 0 at the back, SN/2 at the front (b points forward)
         P.copy(C[i]).addScaledVector(a, Math.sin(th) * ra).addScaledVector(b, -Math.cos(th) * rb);
         pa.setXYZ(i * (SN + 1) + j, P.x, P.y, P.z); }
+      if (i === SM && hemGeo) { const hp = hemGeo.attributes.position as THREE.BufferAttribute, hn = hemGeo.attributes.normal as THREE.BufferAttribute, hr = world ? inkW * 0.6 : 0.012, o = new THREE.Vector3(); // centred half a line outside the hem, so it also covers the cut end of the skirt's hull
+        for (let j = 0; j <= SN; j++) { const th = (j / SN) * Math.PI * 2; o.set(0, 0, 0).addScaledVector(a, Math.sin(th) * ra).addScaledVector(b, -Math.cos(th) * rb); P.copy(C[i]).add(o); o.normalize(); P.addScaledVector(o, hr * 0.8);
+          for (let q = 0; q < HEM; q++) { const f = (q / HEM) * Math.PI * 2; const nx = o.x * Math.cos(f) + t.x * Math.sin(f), ny = o.y * Math.cos(f) + t.y * Math.sin(f), nz = o.z * Math.cos(f) + t.z * Math.sin(f);
+            hp.setXYZ(j * HEM + q, P.x + nx * hr, P.y + ny * hr, P.z + nz * hr); hn.setXYZ(j * HEM + q, nx, ny, nz); } }
+        hp.needsUpdate = hn.needsUpdate = true; }
     }
     pa.needsUpdate = true; skirtGeo.computeVertexNormals(); skirtGeo.computeBoundingSphere();
   };
@@ -583,6 +623,9 @@ export const ease3 = {
   inOut: (t: number) => (t < 0.5 ? 2 * t * t : 1 - (-2 * t + 2) ** 2 / 2),
   out: (t: number) => 1 - (1 - t) ** 3,
   in: (t: number) => t * t * t,
+  lin: (t: number) => t,
+  /** a thing that drops: slow off the mark, fastest at the end (gravity) */
+  fall: (t: number) => t * t,
   /** overshoot then settle: acting beats */
   back: (t: number) => { const c = 1.9; return 1 + (c + 1) * (t - 1) ** 3 + c * (t - 1) ** 2; },
 };

@@ -121,7 +121,8 @@ export const outfitWrap = (r: Worn) => (g: G, B: Body, C: number) => {
     for (const x of [-1.05, -0.62, 0.52, 0.95]) box(x * W - 0.13 * W, y + 0.03 * W, 0.26 * W, 0.34 * W, mixHex(leather, WINK, 0.2), 0.18);
     box(-0.1 * W, y + 0.015 * W, 0.2 * W, 0.14 * W, "#c9ccd2", 0.15); }
   if (d.includes("bag")) { // a cross strap from the right shoulder to the left hip, front and back, and the bag on the hip
-    const bx = -1.0 * W, by = (kind === "dress" ? 0.2 : 0.66) * h; // above the skirt on a dress, or the skirt hides it ink(g, 0.02); g.strokeStyle = mixHex(leather, WINK, 0.25);
+    const bx = -1.0 * W, by = (kind === "dress" ? 0.2 : 0.66) * h; // above the skirt on a dress, or the skirt hides it
+    ink(g, 0.02); g.strokeStyle = mixHex(leather, WINK, 0.25);
     g.beginPath(); g.moveTo(0.5 * W, top); g.lineTo(bx, by); g.stroke(); // front
     for (const off of [0, C]) { g.beginPath(); g.moveTo(bx + off, by); g.lineTo(-C / 2 - 0.5 * W + off, top); g.stroke(); } // back, across the seam
     box(bx - 0.32 * W, by - 0.04 * W, 0.64 * W, 0.5 * W, leather, 0.25); ink(g, 0.008); g.beginPath(); g.moveTo(bx - 0.32 * W, by + 0.14 * W); g.lineTo(bx + 0.32 * W, by + 0.14 * W); g.stroke();
@@ -195,52 +196,57 @@ export const hatPart = (hat: Hat): Part => ({ socket: "head", build: (k: Kit) =>
   const R = k.R, g = new THREE.Group(), c = hat.color, m = k.toon(c, 0.72), dk = shadeDefault(c, 0.85), acc = hat.accent ?? mixHex(c, WINK, 0.5), Y = HAT_EDGE[hat.kind] * R;
   const add = (geo: THREE.BufferGeometry, mat: THREE.Material, pos: [number, number, number], scl?: [number, number, number]) => { const o = k.inked(geo, mat, pos, scl); g.add(o); return o; };
   const brim = (len: number, col: string) => add(disc(R * 0.72, R * 0.07), k.toon(col, 0.72), [0, Y + R * 0.02, R * 0.72], [1, 1, len]); // a peak: its back half hides inside the hat
+  // an ink line round a hat edge that sits on the head, or where two hat pieces meet. A hull only outlines a silhouette, so these edges had no
+  // line at all (a white chef hat melted into a pale forehead; the underside of a brim against the hair). r, y in metres from the head centre; z, sz follow the piece's own offset and squash
+  const lineM = k.toon(k.D.colors.line ?? "#241726", 1);
+  const line = (r: number, y: number, z = 0, sz = 1, on: THREE.Object3D = g) => { const t = new THREE.Mesh(new THREE.TorusGeometry(r, R * 0.035, 6, 56), lineM); t.rotation.x = Math.PI / 2; t.position.set(0, y, z); t.scale.set(1, sz, 1); on.add(t); };
   const kind = hat.kind;
   if (kind === "cap") { // six panels with stitched seams, a button on top
     const pm = k.painted(c, (q, w, h) => { vlines(q, w, h, 6, 5, WINK, 0.5); q.save(); q.setLineDash([12, 9]); vlines(q, w, h, 6, 3, lighten(c, 0.6), 0.5 - 0.09); vlines(q, w, h, 6, 3, lighten(c, 0.6), 0.5 + 0.09); q.strokeStyle = lighten(c, 0.6); q.lineWidth = 3; q.setLineDash([12, 9]); q.beginPath(); q.moveTo(0, h - 22); q.lineTo(w, h - 22); q.stroke(); q.restore();
       if (hat.badge) { q.fillStyle = hat.accent ?? "#f3efe4"; q.strokeStyle = WINK; q.lineWidth = 5; q.setLineDash([]); q.beginPath(); q.roundRect(w / 2 - 62, h - 190, 124, 96, 18); q.fill(); q.stroke(); } }, 1024, 512, 0.72);
-    add(dome(R * 1.07), pm, [0, Y, -R * 0.02], [1, 0.72, 0.98]); add(k.SPH, k.toon(dk, 0.72), [0, Y + R * 0.775, -R * 0.02], [R * 0.07, R * 0.045, R * 0.07]); brim(1.1, dk);
+    add(dome(R * 1.07), pm, [0, Y, -R * 0.02], [1, 0.72, 0.98]); add(k.SPH, k.toon(dk, 0.72), [0, Y + R * 0.775, -R * 0.02], [R * 0.07, R * 0.045, R * 0.07]); brim(1.1, dk); line(R * 1.07, Y, -R * 0.02, 0.98);
   } else if (kind === "beanie") { // a ribbed band, a pompom when it has an accent
     add(dome(R * 1.08), m, [0, Y + R * 0.08, -R * 0.02], [1, 0.9, 0.98]);
     add(cyl(R * 1.1, R * 1.1, R * 0.2), k.painted(dk, (q, w, h) => vlines(q, w, h, 28, 4, mixHex(dk, WINK, 0.45)), 1024, 96, 0.72), [0, Y + R * 0.1, -R * 0.02], [1, 1, 0.97]);
     if (hat.accent) add(k.SPH, k.toon(hat.accent, 0.72), [0, Y + R * 1.08, -R * 0.02], [R * 0.2, R * 0.2, R * 0.2]);
+    line(R * 1.1, Y, -R * 0.02, 0.97); line(R * 1.1, Y + R * 0.2, -R * 0.02, 0.97);
   } else if (kind === "bowler") {
-    add(dome(R * 0.96), m, [0, Y + R * 0.02, 0], [1, 0.8, 1]); add(disc(R * 1.17, R * 0.08), m, [0, Y + R * 0.035, 0]); add(cyl(R * 0.95, R * 0.975, R * 0.12), k.toon(acc, 0.72), [0, Y + R * 0.13, 0]);
+    add(dome(R * 0.96), m, [0, Y + R * 0.02, 0], [1, 0.8, 1]); add(disc(R * 1.17, R * 0.08), m, [0, Y + R * 0.035, 0]); add(cyl(R * 0.95, R * 0.975, R * 0.12), k.toon(acc, 0.72), [0, Y + R * 0.13, 0]); line(R * 0.975, Y + R * 0.07); line(R * 0.95, Y + R * 0.19); line(R * 0.965, Y - R * 0.005);
   } else if (kind === "hardhat") { // a ridge stripe front to back
     add(dome(R * 1.12), k.painted(c, (q, w, h) => { q.fillStyle = dk; for (const u of [0, 0.5, 1]) q.fillRect(u * w - 34, 0, 68, h); q.strokeStyle = mixHex(c, WINK, 0.5); q.lineWidth = 4; for (const u of [0, 0.5, 1]) for (const s of [-34, 34]) { q.beginPath(); q.moveTo(u * w + s, 0); q.lineTo(u * w + s, h); q.stroke(); } }, 1024, 512, 0.72), [0, Y, -R * 0.02], [1, 0.86, 0.98]);
-    add(disc(R * 1.3, R * 0.07), m, [0, Y, R * 0.06], [1, 1, 0.95]);
+    add(disc(R * 1.3, R * 0.07), m, [0, Y, R * 0.06], [1, 1, 0.95]); line(R * 1.12, Y + R * 0.03, -R * 0.02, 0.98);
   } else if (kind === "chef") { // a pleated band under a puffed top
     add(cyl(R * 1.0, R * 1.0, R * 0.36), k.painted(c, (q, w, h) => vlines(q, w, h, 22, 3, mixHex(c, WINK, 0.28)), 1024, 128, 0.8), [0, Y + R * 0.18, 0]);
-    add(k.SPH, k.toon(c, 0.8), [0, Y + R * 0.58, 0], [R * 1.28, R * 0.44, R * 1.22]);
+    add(k.SPH, k.toon(c, 0.8), [0, Y + R * 0.58, 0], [R * 1.28, R * 0.44, R * 1.22]); line(R, Y); line(R, Y + R * 0.36);
   } else if (kind === "police") { // a band, a wide flat top, a dark peak and a badge
     add(cyl(R * 1.08, R * 1.08, R * 0.2), k.toon(mixHex(c, WINK, 0.35), 0.72), [0, Y + R * 0.1, 0]); add(cyl(R * 1.36, R * 1.08, R * 0.46), m, [0, Y + R * 0.42, 0]); // the top clears the crown of the head
-    brim(0.95, "#23202b"); add(k.SPH, k.toon(hat.accent ?? "#e8c45a", 0.8), [0, Y + R * 0.38, R * 1.17], [R * 0.13, R * 0.15, R * 0.04]);
+    line(R * 1.08, Y); line(R * 1.08, Y + R * 0.2); brim(0.95, "#23202b"); add(k.SPH, k.toon(hat.accent ?? "#e8c45a", 0.8), [0, Y + R * 0.38, R * 1.17], [R * 0.13, R * 0.15, R * 0.04]);
   } else if (kind === "tophat") {
-    add(cyl(R * 0.99, R * 0.94, R * 0.95), m, [0, Y + R * 0.475, 0]); add(disc(R * 1.24, R * 0.08), m, [0, Y + R * 0.035, 0]); add(cyl(R * 0.965, R * 0.955, R * 0.16), k.toon(acc, 0.72), [0, Y + R * 0.15, 0]);
+    add(cyl(R * 0.99, R * 0.94, R * 0.95), m, [0, Y + R * 0.475, 0]); add(disc(R * 1.24, R * 0.08), m, [0, Y + R * 0.035, 0]); add(cyl(R * 0.965, R * 0.955, R * 0.16), k.toon(acc, 0.72), [0, Y + R * 0.15, 0]); line(R * 0.955, Y + R * 0.07); line(R * 0.965, Y + R * 0.23); line(R * 0.995, Y - R * 0.005);
   } else if (kind === "crown") { // every other point of the rim rises
     const geo = k.deform(new THREE.CylinderGeometry(R * 1.02, R * 0.96, R * 0.34, 20, 1, false, Math.PI), (p) => { if (p.y > 0 && Math.hypot(p.x, p.z) > R * 0.5 && Math.round((Math.atan2(p.x, p.z) / (Math.PI * 2)) * 20 + 40) % 2) p.y += R * 0.22; });
-    add(geo, m, [0, Y + R * 0.17, 0]); for (const a of [-0.6, 0, 0.6]) add(k.SPH, k.toon(hat.accent ?? "#c0353a", 0.8), [Math.sin(a) * R * 0.98, Y + R * 0.12, Math.cos(a) * R * 0.98], [R * 0.07, R * 0.07, R * 0.05]);
+    add(geo, m, [0, Y + R * 0.17, 0]); line(R * 0.96, Y); for (const a of [-0.6, 0, 0.6]) add(k.SPH, k.toon(hat.accent ?? "#c0353a", 0.8), [Math.sin(a) * R * 0.98, Y + R * 0.12, Math.cos(a) * R * 0.98], [R * 0.07, R * 0.07, R * 0.05]);
   } else if (kind === "bucket") { // a sloped brim with stitched rings
     add(dome(R * 1.03), m, [0, Y + R * 0.08, 0], [1, 0.78, 1]);
-    add(cyl(R * 1.05, R * 1.45, R * 0.2), k.painted(c, (q, w, h) => { q.strokeStyle = lighten(c, 0.6); q.lineWidth = 3; q.setLineDash([12, 9]); for (const y of [0.3, 0.6, 0.88]) { q.beginPath(); q.moveTo(0, y * h); q.lineTo(w, y * h); q.stroke(); } }, 1024, 128, 0.72), [0, Y, 0]);
+    add(cyl(R * 1.05, R * 1.45, R * 0.2), k.painted(c, (q, w, h) => { q.strokeStyle = lighten(c, 0.6); q.lineWidth = 3; q.setLineDash([12, 9]); for (const y of [0.3, 0.6, 0.88]) { q.beginPath(); q.moveTo(0, y * h); q.lineTo(w, y * h); q.stroke(); } }, 1024, 128, 0.72), [0, Y, 0]); line(R * 1.05, Y + R * 0.1); line(R * 1.45, Y - R * 0.1); // the brim is an open cone: its rim gets a drawn line
   } else if (kind === "sunhat") {
-    add(dome(R * 0.97), m, [0, Y + R * 0.02, 0], [1, 0.8, 1]); add(disc(R * 1.6, R * 0.07), m, [0, Y + R * 0.025, 0]); add(cyl(R * 0.98, R * 0.98, R * 0.12), k.toon(acc, 0.72), [0, Y + R * 0.11, 0]);
+    add(dome(R * 0.97), m, [0, Y + R * 0.02, 0], [1, 0.8, 1]); add(disc(R * 1.6, R * 0.07), m, [0, Y + R * 0.025, 0]); add(cyl(R * 0.98, R * 0.98, R * 0.12), k.toon(acc, 0.72), [0, Y + R * 0.11, 0]); line(R * 0.98, Y + R * 0.05); line(R * 0.98, Y + R * 0.17); line(R * 0.975, Y - R * 0.01);
   } else if (kind === "mortarboard") {
-    add(dome(R * 1.03), m, [0, Y, 0], [1, 0.6, 1]); const board = add(deform(new THREE.BoxGeometry(R * 1.9, R * 0.07, R * 1.9), () => {}), m, [0, Y + R * 0.62, 0]); board.rotation.y = Math.PI / 4; // a skull cap up over the crown, the board on top
+    add(dome(R * 1.03), m, [0, Y, 0], [1, 0.6, 1]); line(R * 1.03, Y); const board = add(deform(new THREE.BoxGeometry(R * 1.9, R * 0.07, R * 1.9), () => {}), m, [0, Y + R * 0.62, 0]); board.rotation.y = Math.PI / 4; // a skull cap up over the crown, the board on top
     const gold = k.toon(hat.accent ?? "#e8c45a", 0.8); add(k.SPH, gold, [0, Y + R * 0.67, 0], [R * 0.07, R * 0.04, R * 0.07]); add(new THREE.CylinderGeometry(R * 0.022, R * 0.022, R * 0.5, 8), gold, [R * 0.9, Y + R * 0.37, R * 0.9]); add(k.SPH, gold, [R * 0.9, Y + R * 0.1, R * 0.9], [R * 0.05, R * 0.09, R * 0.05]);
   } else if (kind === "headband") {
     const t = add(new THREE.TorusGeometry(R * 0.99, R * 0.075, 12, 48), m, [0, Y + R * 0.12, -R * 0.06], [1.02, 1, 1]); t.rotation.x = Math.PI / 2 - 0.22;
   } else if (kind === "party") {
-    const cone = add(new THREE.CylinderGeometry(R * 0.02, R * 0.5, R * 0.95, 28, 1, false, Math.PI), k.painted(c, (q, w, h) => { q.fillStyle = hat.accent ?? lighten(c, 0.6); for (let i = 0; i < 4; i++) q.fillRect(0, (0.12 + i * 0.24) * h, w, 0.1 * h); }, 256, 256, 0.72), [-R * 0.12, R * 1.18, 0]); cone.rotation.z = 0.14;
+    const cone = add(new THREE.CylinderGeometry(R * 0.02, R * 0.5, R * 0.95, 28, 1, false, Math.PI), k.painted(c, (q, w, h) => { q.fillStyle = hat.accent ?? lighten(c, 0.6); for (let i = 0; i < 4; i++) q.fillRect(0, (0.12 + i * 0.24) * h, w, 0.1 * h); }, 256, 256, 0.72), [-R * 0.12, R * 1.18, 0]); cone.rotation.z = 0.14; line(R * 0.5, -R * 0.475, 0, 1, cone);
     add(k.SPH, k.toon(hat.accent ?? lighten(c, 0.6), 0.8), [-R * 0.19, R * 1.67, 0], [R * 0.1, R * 0.1, R * 0.1]);
   } else if (kind === "beret") {
     const b = add(k.SPH, m, [R * 0.14, Y + R * 0.36, 0], [R * 1.12, R * 0.34, R * 1.1]); b.rotation.z = -0.2; add(new THREE.CylinderGeometry(R * 0.025, R * 0.025, R * 0.14, 8), k.toon(dk, 0.72), [R * 0.2, Y + R * 0.7, 0]);
   } else if (kind === "visor") {
-    add(cyl(R * 1.08, R * 1.1, R * 0.16), m, [0, Y + R * 0.1, -R * 0.02], [1, 1, 0.97]); brim(1.45, dk);
+    add(cyl(R * 1.08, R * 1.1, R * 0.16), m, [0, Y + R * 0.1, -R * 0.02], [1, 1, 0.97]); brim(1.45, dk); line(R * 1.1, Y + R * 0.02, -R * 0.02, 0.97); line(R * 1.08, Y + R * 0.18, -R * 0.02, 0.97);
   } else { // cowboy: the brim curls up at the sides
     add(dome(R * 0.88), m, [0, Y + R * 0.04, 0], [1, 1, 1.05]);
     { const b = k.deform(disc(R * 1.75, R * 0.07), (p) => { p.y += R * 0.34 * (p.x / (R * 1.75)) ** 2; p.z *= 0.86; }); b.computeVertexNormals(); add(b, m, [0, Y + R * 0.04, 0]); }
-    add(cyl(R * 0.89, R * 0.89, R * 0.1), k.toon(acc, 0.72), [0, Y + R * 0.13, 0], [1, 1, 1.05]);
+    add(cyl(R * 0.89, R * 0.89, R * 0.1), k.toon(acc, 0.72), [0, Y + R * 0.13, 0], [1, 1, 1.05]); line(R * 0.89, Y + R * 0.08, 0, 1.05); line(R * 0.89, Y + R * 0.18, 0, 1.05); line(R * 0.885, Y + R * 0.005, 0, 1.05);
   }
   return g;
 } });
@@ -254,7 +260,7 @@ export const ricksHair = (h: Hair, hat?: Hat): Part => {
   const extras: HairExtra[] = under ? (st === "ponytail" ? [{ kind: "ponytail" }] : st === "pigtails" ? [{ kind: "twintails" }] : [])
     : st === "bun" ? [{ kind: "bun" }] : st === "ponytail" ? [{ kind: "ponytail" }] : st === "pigtails" ? [{ kind: "twintails" }] : st === "buns" ? [{ kind: "buns" }] : st === "spiky" ? [{ kind: "spikes" }] : [];
   return hairPart({ color: h.color, shade: 0.72, back: st === "long" ? "long" : st === "bob" ? "bob" : "short", extras,
-    cap: { cover: 0.62, hairline: 0.72, arch: 0.18, bangs: 0, part: st === "side" ? 1 : 0, volume: under ? 1.02 : 1.05, wide: 1, top: under ? HAT_EDGE[hat!.kind] - 0.02 : undefined, sideY: longish ? -0.45 : 0.15, napeY: longish ? -0.8 : -0.45 } });
+    cap: { cover: 0.62, hairline: 0.72, arch: 0.18, bangs: 0, part: st === "side" ? 1 : 0, volume: under ? 1.02 : 1.05, wide: 1, top: under ? HAT_EDGE[hat!.kind] + 0.04 : undefined, sideY: longish ? -0.45 : 0.15, napeY: longish ? -0.8 : -0.45 } });
 };
 
 // ---------------- face extras ----------------
