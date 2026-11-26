@@ -148,6 +148,7 @@ Faces are one numeric state, drawn by a per-design style, so emotions blend and 
   - eyes: `eyeOpen` (1 = the style's rest eye, 0 closed, 1.4 wide), `eyeCurve` (the closed-eye arc), `lowerLid`, `pupil` (under 0.55 gives the blank shock stare), `wink`;
   - brows: `browIn`, `browOut`, `browInR` and `browOutR`, in card units, + = down;
   - mouth: `mouthOpen`, `mouthWide`, `mouthCurve`, `mouthSkew`, `teeth`, `tongue`;
+    every open mouth shows an upper row of teeth under the top lip once it is open and wide enough (laugh, yell, gape, shock; a narrow "o" has none), with `teeth` 0. `teeth` 1 on a mouth that is not wide open (grin, grimace, the `ee` and `con` talk shapes) fills the mouth with teeth and draws the lines between them; `tongue` 1 puts a tongue on the lower lip, under the teeth (laugh, joy, the `ah` talk shape);
   - extras: `blush`, `tears`, `bags`, `gloom`, `look`, `lookY`.
 - **Blending:** `mix3` blends whole faces; the number fields lerp. Glyph swaps snap at 0.5: squeeze, spiral, heart and star eyes, and wave, grit and ":3" mouths.
 - **Layering:** `layer3` merges `face` and `fx`, so `layer3({ expr: "sad" }, { face: cycles3.talk(ph).face })` talks while sad.

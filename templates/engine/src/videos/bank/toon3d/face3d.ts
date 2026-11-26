@@ -248,8 +248,19 @@ const mouth = (g: CanvasRenderingContext2D, S: FaceStyle, f: FaceState) => {
   const lo = up + f.mouthOpen * M.h * 2.4; // lower lip control (a D or an O); the curve sits halfway, so depth ~ open x h x 1.2
   const lips = () => { g.beginPath(); g.moveTo(xl, yl); g.quadraticCurveTo(mx, up, xr, yr); g.quadraticCurveTo(mx, lo, xl, yl); g.closePath(); };
   lips(); g.fillStyle = M.inside; g.fill(); g.save(); g.clip();
-  if (f.teeth > 0.05) { g.fillStyle = "#ffffff"; g.fillRect(xl - 0.1, Math.min(yl, yr, up) - 0.1, w + 0.2, 0.1 + 0.07 * f.teeth + (up - Math.min(yl, yr)) * 0.6); }
-  if (f.tongue > 0.05) { g.fillStyle = M.tongue; g.beginPath(); g.ellipse(mx, (up + lo) / 2 + (lo - up) * 0.32, w * 0.3 * f.tongue, (lo - up) * 0.28, 0, 0, 7); g.fill(); }
+  // teeth: an upper row under the top lip of every open mouth, following the lip (the flat band it replaces showed nothing in a frowning mouth). A mouth with teeth = 0 still
+  // gets a row once it is open and wide enough (laugh, yell, gape, shock); a narrow "o" gets none. teeth = 1 on a mouth that is not wide open (grin, grimace)
+  // fills the mouth with teeth and draws the lines between them: a row alone was lost inside the lip line
+  const ramp = (a: number, b: number, x: number) => Math.max(0, Math.min(1, (x - a) / (b - a)));
+  const T = Math.max(f.teeth, 0.75 * ramp(0.12, 0.3, f.mouthOpen) * ramp(0.42, 0.6, f.mouthWide)), full = f.teeth * (1 - ramp(0.45, 0.75, f.mouthOpen));
+  if (T > 0.05) { const th = Math.min(0.09 + 0.2 * full, ((lo - up) / 2) * (0.34 + 0.66 * full)) * Math.min(1, T / 0.75);
+    g.fillStyle = "#ffffff"; g.beginPath(); g.moveTo(xl, yl - 0.1); g.lineTo(xr, yr - 0.1); g.lineTo(xr, yr + th); g.quadraticCurveTo(mx, up + th, xl, yl + th); g.closePath(); g.fill();
+    if (full > 0.5) { g.strokeStyle = S.ink; g.lineWidth = M.lw * 0.3; g.beginPath();
+      for (let i = 1; i < 5; i++) { const x = xl + (i * w) / 5; g.moveTo(x, Math.min(yl, yr, up) - 0.05); g.lineTo(x, Math.max(yl, yr, up) + th); } g.stroke(); } }
+  // the tongue sits on the lower lip and fills the bottom two fifths of the mouth. lo is the curve's control point: the lip itself is only halfway down to it,
+  // and a tongue placed from lo lay under the lip and never showed
+  if (f.tongue > 0.05) { const yt = (yl + yr + 2 * up) / 4, yb = (yl + yr + 2 * lo) / 4, d = yb - yt;
+    g.fillStyle = M.tongue; g.beginPath(); g.ellipse(mx, yb + d * 0.1, w * 0.3 * f.tongue, d * 0.5, 0, 0, 7); g.fill(); }
   g.restore(); lips(); g.strokeStyle = S.ink; g.lineWidth = Math.max(0.03, M.lw * 0.9); g.stroke(); // re-trace: the tongue path is not the outline
 };
 
