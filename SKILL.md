@@ -69,6 +69,7 @@ User rules that apply:
 - **Flat ink cards are the house style.** A clay/toy 3D character was tried (2026-11-13) and rejected. The flat style is `toon.ts` (bean heads). toon2 was removed 2026-11-15 (archive: `~/Social/_archive/2026-11-15/`). Do not propose another character style unless asked. Exception, on Faizal's own ask (2026-11-25): the 3D toon characters in the variants below. They are flat and inked, not clay.
 - **Do not propose, unless asked:** another character style, the chibi and sticker designs (removed 2026-11-26, in git history), the old fable
   variant, Blender in place of three.js (tested 2026-11-24, three.js won: `references/sources.md` "Background notes", the "Blender vs three.js" bullet),
+  except the Blender EEVEE world under our own characters that Faizal asked for on 2026-11-26 (a test: `references/blender-world.md`),
   voice-driven lip sync, or captions burned into the picture.
 
 ## Style variants

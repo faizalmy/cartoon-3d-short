@@ -53,6 +53,7 @@ Outside how-tos and tests that shaped the rules above; read when a rule's reason
   - **Scores:** three.js won or tied every area (colour 6/5, textures 7/6, characters 5/4, composition 5/4, set density 7/6; lighting and depth 5/5). It had 0 hard fails against Blender's 3.
   - **Render time:** Blender Cycles takes about 30 s per frame on the M2 Pro, roughly 15 h per 60 s Short.
   - **Decision:** stay on three.js. Do not propose Blender again unless Faizal asks.
+  - **2026-11-26, Faizal asked:** the world rendered in Blender EEVEE with our three.js characters on top. One 10 s test shot works; method, numbers and limits in `references/blender-world.md`. Still a test, not the default.
   - **What Blender did better:** warm practical light with real falloff, and the fire warming nearby cards and floor. A three.js port of that was started 2026-11-24 in `~/Sites/freelance/youtube/knox10-test`.
   - **Gotcha, if Blender is used anyway:** the GPU device is not saved in the .blend file. Without a `gpu.py` setup it falls back to CPU at about 150 s per frame.
   - Notes: `~/Sites/freelance/youtube/knox10-blender/NOTES.md`.

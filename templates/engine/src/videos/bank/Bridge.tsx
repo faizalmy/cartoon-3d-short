@@ -28,6 +28,8 @@ import { TOTAL, FLASH_AT, SHOTS, layersAt, dofAt, camAt, tagsAt, TIMELINE_ISSUES
 export const BRIDGE_FRAMES = TOTAL;
 if (TIMELINE_ISSUES.length) console.error("bank timeline:", TIMELINE_ISSUES.join("; "));
 /** the narration plays in the Studio and in renders; inputProps `{ voice: false }` mutes it (stills never load audio) */
+/** Blender world (references/blender-world.md): inputProps `{ matte: "#000000" }` draws only the groups marked `userData.keep` on a flat backdrop */
+const MATTE = (getInputProps() as { matte?: string }).matte;
 const voiceOn = () => (getInputProps() as { voice?: boolean }).voice !== false;
 
 /** A/B switches for test stills only (Remotion inputProps `{ post: { ink: false, ... } }`); everything is on by default. */
@@ -98,6 +100,8 @@ const Inner: React.FC<{ id: number; kit: Kit }> = ({ id, kit }) => {
   ), [fx, on]);
   const cam = camera as THREE.PerspectiveCamera;
   target.copy(world.update(id, f, cam, scene));
+  if (MATTE) { scene.background = new THREE.Color(MATTE); scene.fog = null; // sky, ground and clouds are meshes too: hide all but the kept groups
+    world.root.traverse((o) => { if (!((o as THREE.Mesh).isMesh || (o as THREE.Line).isLine || (o as THREE.Sprite).isSprite || (o as THREE.Points).isPoints)) return; let k = false; for (let p: THREE.Object3D | null = o; p; p = p.parent) if (p.userData.keep) k = true; if (!k) o.visible = false; }); }
   { const k = (getInputProps() as { dbgSunK?: number }).dbgSunK; if (k !== undefined) (world as unknown as { sun: THREE.DirectionalLight }).sun.intensity *= k; } // debug: scale the sun
   if ((getInputProps() as { dbgScan?: boolean }).dbgScan) { // debug: lit share of the ground around the cast per sun direction
     const rc = new THREE.Raycaster(); rc.layers.enableAll(); const casters: THREE.Object3D[] = []; const cast: THREE.Vector3[] = [];
