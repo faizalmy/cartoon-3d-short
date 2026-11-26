@@ -3,7 +3,7 @@
 // ?p=faces (emotions) | ?p=ricksdbg (heads tall). Parked pages (chibi and sticker, not in use): ?p=sticker | ?p=stickerdbg | ?p=hair
 import * as THREE from "three";
 import { buildCharacter, Character, Pose3, mix3, layer3 } from "../src/videos/bank/toon3d/toon3d";
-import { POSES3, PoseName3, cycles3, act3, strideOf, moves3 } from "../src/videos/bank/toon3d/poses3d";
+import { POSES3, PoseName3, cycles3, act3, strideOf, moves3, place3 } from "../src/videos/bank/toon3d/poses3d";
 import { ricksDesign, Ricks, TEMPERS, ROLES, Role, roleRicks } from "../src/videos/bank/toon3d/designs3d";
 import { perform, chatter, blink, eyes, MOUTHS } from "../src/videos/bank/toon3d/acting3d";
 import { resolveFace } from "../src/videos/bank/toon3d/face3d";
@@ -134,22 +134,25 @@ if (p === "walk") {
 if (p === "move") {
   // ?p=move&m=stumble|kneeFall|faceplant: a one-shot move as rows of frames, one row set per camera. &v=-90,0 camera yaws (-90 = from its side, facing right; 0 = front).
   // &ts=-0.1,0.12,0.3 picks the times (s from the trip); else &a= first time (-0.4), &n= frames a row (12), &rows= rows a view (1), &fps= (30). &sp= walking speed (1.1), &b= build, &d= camera distance.
-  // The ground stripes move with the travel, so a planted foot stays on its stripe. The title carries one line per frame: travel, root height, head height, each foot's world z and height, each foot's world pitch (+ = toes up).
+  // The ground stripes move with the travel, so a planted foot stays on its stripe. The title carries one line per frame: travel, root height, head height, each foot's world z and height, each foot's world pitch (+ = toes up), each foot's world x.
   const mName = (Q.get("m") ?? "stumble") as keyof typeof moves3, sp = +(Q.get("sp") ?? 1.1), b = Q.get("b") ?? "adult", flat = mName === "faceplant", dist = +(Q.get("d") ?? (flat ? 8.4 : 5.6));
   const k = ch({ ...OFFICIAL, build: b === "adult" ? undefined : b as any }), views = (Q.get("v") ?? "-90,0").split(",").map(Number), cols = +(Q.get("n") ?? 12);
   const ts = Q.get("ts") ? Q.get("ts")!.split(",").map(Number) : Array.from({ length: cols * +(Q.get("rows") ?? 1) }, (_, i) => +(Q.get("a") ?? -0.4) + i / +(Q.get("fps") ?? 30));
-  const stripes = new THREE.Group(), per = Math.ceil(ts.length / cols), log: string[] = [], wp = new THREE.Vector3(), wq = new THREE.Quaternion(); let fo: THREE.Object3D[] | undefined;
+  const stripes = new THREE.Group(), per = Math.ceil(ts.length / cols), log: string[] = [], wp = new THREE.Vector3(), wq = new THREE.Quaternion(); let fo: THREE.Object3D[] | undefined, p3err = 0;
   const footAt = (at: THREE.Vector3) => { let hit: THREE.Object3D | undefined; k.root.traverse(o => { if (!hit && o.getWorldPosition(wp).distanceTo(at) < 1e-6) hit = o; }); return hit!; };
   const tip = (o: THREE.Object3D) => { wp.set(0, 0, 1).applyQuaternion(o.getWorldQuaternion(wq)); return (Math.atan2(wp.y, wp.z) * 180 / Math.PI).toFixed(1); }; // world pitch of a foot, + = toes up, -180..180 (past 90 = toes pointing back)
   for (let i = -40; i <= 40; i++) { const m = new THREE.Mesh(new THREE.PlaneGeometry(4, 0.03), new THREE.MeshBasicMaterial({ color: i % 5 ? "#9fb08c" : "#6f8a5c" })); m.rotation.x = -Math.PI / 2; m.position.set(0, 0.003, i * 0.2); stripes.add(m); }
   scene.add(stripes); blob.visible = false; out.width = CW * Math.min(cols, ts.length); out.height = CH * per * views.length;
   views.forEach((yaw, vi) => ts.forEach((t, i) => {
     const pose = moves3[mName](t, k, sp), go = pose.z ?? 0, back = 0.5 * Math.sin((pose.pitch ?? 0) * Math.PI / 180); // a lying body is framed around its middle
+    if (!vi && Q.get("yaw")) { // &yaw=: place3 against the rig. Joints of the pose turned and moved by hand must equal the joints of place3(pose)
+      const th = +Q.get("yaw")! * Math.PI / 180, x0 = 1.3, z0 = -0.7; k.pose(pose); const j0 = Object.values(k.joints()).map(v => v.clone()); k.pose(place3(pose, +Q.get("yaw")!, x0, z0));
+      Object.values(k.joints()).forEach((v, n) => { const a = j0[n]; p3err = Math.max(p3err, v.distanceTo(new THREE.Vector3(x0 + a.x * Math.cos(th) + a.z * Math.sin(th), a.y, z0 - a.x * Math.sin(th) + a.z * Math.cos(th)))); }); }
     k.pose({ ...pose, z: -back }); stripes.position.z = -((go + back) % 1);
-    if (!vi) { const j = k.joints(), f = (n: number) => n.toFixed(3); log.push(`${t.toFixed(3)} go ${f(go)} rootY ${f(k.root.position.y)} head ${f(j.head.y)} L ${f(j.footL.z + go + back)} ${f(j.footL.y)} R ${f(j.footR.z + go + back)} ${f(j.footR.y)} chest ${f(j.chest.z + back)} tip ${tip((fo ??= [footAt(j.footL), footAt(j.footR)])[0])} ${tip(fo[1])}`); }
+    if (!vi) { const j = k.joints(), f = (n: number) => n.toFixed(3); log.push(`${t.toFixed(3)} go ${f(go)} rootY ${f(k.root.position.y)} head ${f(j.head.y)} L ${f(j.footL.z + go + back)} ${f(j.footL.y)} R ${f(j.footR.z + go + back)} ${f(j.footR.y)} chest ${f(j.chest.z + back)} tip ${tip((fo ??= [footAt(j.footL), footAt(j.footR)])[0])} ${tip(fo[1])} x ${f(j.footL.x)} ${f(j.footR.x)}`); }
     shoot(yaw, 6, dist, flat ? 0.8 : 0.95); cell((i % cols) * CW, (vi * per + Math.floor(i / cols)) * CH, `${t.toFixed(2)}s`);
   }));
-  document.title = log.join("|");
+  document.title = log.join("|") + (Q.get("yaw") ? `|place3 max error ${p3err.toExponential(2)} m` : "");
 }
 if (p === "spin") {
   // the 360 check: ?p=spin&set=builds|hair|hats|outfits|roles|faces&i=N: 24 yaws (15 deg steps) x 3 camera heights, 12 x 6 cells (window 4320,3360 x k); &pt=-30,-12,6 picks other camera heights.

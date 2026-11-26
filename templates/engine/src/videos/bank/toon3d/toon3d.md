@@ -69,11 +69,12 @@ ch.pose(mix3(POSES3.sit, POSES3.cheer, 0.5, ch));                       // blend
 ```ts
 const t = (frame - tripFrame) / 30;                              // seconds from the trip; negative = still walking in
 ch.pose(place3(moves3.stumble(t, ch, 1.1), yaw, x0, z0));        // 1.1 = walking speed in m/s; x0, z0 = where the trip happens
-ch.pose(layer3(place3(moves3.kneeFall(t, ch), yaw, x0, z0), { expr: t > 0 && t < 1 ? "shock" : "neutral" })); // faces are yours to layer
+ch.pose(layer3(place3(moves3.kneeFall(t, ch), yaw, x0, z0), { expr: t > 0 && t < 1 ? "stunned" : "neutral" })); // faces are yours to layer (this line is a sketch: not run)
+ch.pose(layer3(perform({ f, seed, beats }), place3(moves3.stumble(t, ch), yaw, x0, z0)));    // with perform(), the acting layer goes FIRST
 ```
 
 - **Why not `act3`.** `act3` blends whole-body poses on one clock, so the torso, head, arms and legs all arrive together. That is the stiff puppet look. A move keeps one keyed track per part: the hips drop first, the torso follows, the head stays level about 0.07 s late, the arms are the last to come to rest.
-- **Feet are planted in the world.** The pose's `z` is the distance travelled in the character's own frame, and each foot holds its spot on the ground until a step carries it on. `place3(pose, yaw, x, z)` turns that into world x / z. Do not add your own travel on top.
+- **Feet are planted in the world.** The pose's `z` is the distance travelled in the character's own frame, and each foot holds its spot on the ground until a step carries it on. `place3(pose, yaw, x, z)` turns that into world x / z. Do not add your own travel on top. A move that shifts the hips sideways (the pose's `x`) passes that shift to the `legs` helper as `gx`, or the planted feet ride along with the hips.
 - **The walk in is part of the move.** For `t < 0` it returns the walk cycle at the phase that reaches the trip at `t = 0` (the left foot has just left the ground and catches), so there is no blend to do.
 - **Weight rules used** (keep them when you add a move):
   - A fall speeds up (the `fall` ease, t squared). A catch slows down (the `out` ease). Nothing moves at a constant rate.
@@ -82,6 +83,14 @@ ch.pose(layer3(place3(moves3.kneeFall(t, ch), yaw, x0, z0), { expr: t > 0 && t <
   - Arms are never mirrored. In the stumble they swing in turn (one out, the other across the belly, then swapped). In the knee fall both go wide but one leads by 0.04 s and they keep working while the body hangs.
   - Nothing holds still before the settle. If two keys of a track are the same, the part freezes and the eye sees it.
   - A leg left behind rides up on its toe (the `legs` helper lifts a trailing ankle until the leg reaches it). It never stretches.
+- **In a film** (tested 2026-11-26 in the look-test sandbox: a stumble from a 3/4 camera and from the front):
+  - Park the character outside the set until its shot. Before the trip the move walks backwards for ever, so at frame 0 it is far behind the trip point and walks through everything.
+  - With `place3` the mount group stays at the set's origin. Aim the camera and the lens focus at the trip point, not at the group.
+  - `perform()` sets `nod`, `tilt` and `sq`. Layered after a move it wipes the move's head track (measured: nod -13.8 degrees at the deepest lean became +1.3). Put it first.
+  - A move's end pose holds still. Once it has settled, ease the head back to the acting layer over about 0.5 s (add `perform()`'s `nod` and `tilt` times a ramp), then switch to a standing pose.
+  - Lock the camera off for the move. Feet can only be judged against the floor from a still camera.
+  - Give the foot something to trip on, and move it when it is kicked.
+  - Under a cap, `shock` and `panic` read as happy at film size: the raised brows go under the brim and only wide eyes and an open mouth are left (seen on one character, the courier; the cause is read off the frames, not traced). On the bare head of the faces sheet `shock` reads right. With a hat, `stunned`, then `alarmed`, then `relief` read right.
 - **Numbers from the study sheet** (a fall and stumble sheet Faizal shared 2026-11-26, measured cell by cell). The sheet does not mark the trip: about 0.5 s on its clock is our reading, and every "after the trip" time in the sheet column rests on it. Ours are set to these:
 
 | | sheet | ours (adult, 1.1 m/s) |
@@ -101,8 +110,8 @@ scripts/sheet.sh "move&m=stumble&v=-90&a=-0.5&n=12&rows=7" 4320,3920 out/toon3d/
 scripts/sheet.sh "move&m=stumble&ts=-0.1,0.12,0.3,0.5,0.85,1.5,2.8" 2520,1120 out/toon3d/stumble_keys.png   # the sheet's own times, side over front
 ```
 
-  The ground stripes move with the travel, so a planted foot stays on its stripe. The page title holds one line per frame (travel, root height, head height, each foot's world z and height, each foot's world pitch from -180 to 180): read it with Chrome's `--dump-dom` and look for a planted foot that moves, or a height or a foot angle that jumps in one frame. The largest foot-angle changes left are fast moves, not jumps: 21 degrees in a frame on the freed foot in the stumble's first catching step (32 on the kid), and 29 as the feet flop over in the frame after the faceplant hits.
-- **Limits.** Tuned on the adult build at 1.1 m/s only. Six other cases were run once after the last fix and read on numbers and one side view each, not tuned: stumble and knee fall on the kid and at 0.75 m/s, faceplant on the kid and on the stout build at 1.4 m/s. Feet stay planted (at most 0.012 m of slide; the knee fall's caught foot drags on purpose) and the body comes to rest. Lying after the faceplant, the head centre sits 0.25 m up on the kid (head radius 0.26) and 0.31 m on the stout build (radius 0.27, so about 4 cm clear of the ground: the lying angle was fitted to the adult). Nothing slower than 0.75 m/s was run. The trip is always the left foot. The moves assume flat ground. The walk cycle itself is unchanged. `place3` and the snippet above were not run in a render: the test page keeps the character at the origin. Its maths was read against the rig's yaw code and matches, so planted feet should hold at any yaw, but that is not measured. The faceplant ends lying face-down, which needs a camera clear of the head.
+  The ground stripes move with the travel, so a planted foot stays on its stripe. The page title holds one line per frame (travel, root height, head height, each foot's world z and height, each foot's world pitch from -180 to 180, each foot's world x): read it with Chrome's `--dump-dom` and look for a planted foot that moves forward or sideways, or a height or a foot angle that jumps in one frame. Add `&yaw=40` to also measure `place3` against the rig (the title's last entry; it reads about 1e-16 m). The largest foot-angle changes left are fast moves, not jumps: 21 degrees in a frame on the freed foot in the stumble's first catching step (32 on the kid), and 29 as the feet flop over in the frame after the faceplant hits.
+- **Limits.** Tuned on the adult build at 1.1 m/s only. Six other cases were run once and read on one side view each, then run again after the last fixes and read on numbers only, not tuned: stumble and knee fall on the kid and at 0.75 m/s, faceplant on the kid and on the stout build at 1.4 m/s. Feet stay planted (at most 0.011 m of slide, forward and sideways together, run again after the sideways fix; the knee fall's caught foot drags on purpose) and the body comes to rest. Lying after the faceplant, the head centre sits 0.25 m up on the kid (head radius 0.26) and 0.31 m on the stout build (radius 0.27, so about 4 cm clear of the ground: the lying angle was fitted to the adult). Nothing slower than 0.75 m/s was run. The trip is always the left foot. The moves assume flat ground. The walk cycle itself is unchanged. `place3` is measured exact against the rig, and the stumble has been run through it in a film render (the sandbox test above). The knee fall and the faceplant have not been in a film render. The faceplant ends lying face-down, which needs a camera clear of the head.
 
 ### Pose fields
 
@@ -296,7 +305,7 @@ Left as it is (known, not fixed):
 ## Status (2026-11-26)
 
 - **Built:** the engine, about 60 poses, the cycles, three one-shot moves (stumble, knee fall, faceplant), and the default design, ricks (chibi, tall and sticker are parked), the face engine, the hair engine and the wardrobe. Tested on the sheets and in one film render (above).
-- **Not yet used in a published film.** Expect more fixes from the first one.
+- **Not yet used in a published film.** Expect more fixes from the first one. The stumble has been through one film test in the sandbox, which found a sideways foot slide the test sheet had not measured (fixed).
 - **Known gaps:**
   - Lying face-down needs a camera clear of the head.
   - There is no back-of-head face drawing.

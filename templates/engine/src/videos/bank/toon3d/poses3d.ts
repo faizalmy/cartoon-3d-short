@@ -169,12 +169,12 @@ const foot = (z0: number, x0: number, steps: Step[], t: number): [number, number
   }
   return [z, x, 0];
 };
-/** both legs as IK feet. go = metres the root has travelled, H = hip height over the ankles (hip heights), a foot = [z, x, height]
+/** both legs as IK feet. go = metres the root has travelled (o.gx = metres it has shifted sideways: the pose's own x), H = hip height over the ankles (hip heights), a foot = [z, x, height]
  *  in metres. A foot on the ground (height 0) carries the body: the hips never rise out of its reach. A foot in the air, or one
  *  marked trailing, is lifted until the leg reaches it, toes down, so a leg left behind rides up on its toe and never stretches */
-const legs = (ch: Character, go: number, H: number, fL: [number, number, number], fR: [number, number, number], o: { toeL?: number; toeR?: number; trailL?: boolean; trailR?: boolean } = {}): Pose3 => {
+const legs = (ch: Character, go: number, H: number, fL: [number, number, number], fR: [number, number, number], o: { toeL?: number; toeR?: number; trailL?: boolean; trailR?: boolean; gx?: number } = {}): Pose3 => {
   const B = ch.design.body, hy = B.hipY, l1 = B.thigh / hy, l2 = B.shin / hy, r = 0.993 * (l1 + l2), jw = B.hipW / hy;
-  const rel = (f: [number, number, number], s: number) => { const z = (f[0] - go) / hy, x = f[1] / hy; return { z, x, up: f[2] / hy, reach: Math.sqrt(Math.max(0.01, r * r - z * z - (x - s * jw) ** 2)) }; };
+  const rel = (f: [number, number, number], s: number) => { const z = (f[0] - go) / hy, x = (f[1] - (o.gx ?? 0)) / hy; /* a planted foot stays put when the hips shift sideways too */ return { z, x, up: f[2] / hy, reach: Math.sqrt(Math.max(0.01, r * r - z * z - (x - s * jw) ** 2)) }; };
   const a = rel(fL, -1), b = rel(fR, 1), sup = [a.up <= 0 && !o.trailL, b.up <= 0 && !o.trailR];
   const h = Math.min(H, sup[0] ? a.reach : 9, sup[1] ? b.reach : 9);
   const leg = (f: typeof a, s: number, toe: number): [Limb3, number] => { const up = Math.max(f.up, h - f.reach), tip = up - f.up; // tip = how far the heel had to rise
@@ -208,12 +208,13 @@ export const moves3 = {
     const H = tk([[0, o.H0], [0.12, o.H0 - 0.025], [0.33, o.H0 - 0.105, "out"], [0.6, o.H0 - 0.06], [0.98, 0.96]], t);
     const lean = tk([[0, w.lean!], [0.1, 12, "out"], [0.32, 21, "out"], [0.58, 13], [0.92, 0], [1.2, 0]], t) - sway(t, 0.92, 3.5);
     const leanLate = tk([[0, w.lean!], [0.1, 12, "out"], [0.32, 21, "out"], [0.58, 13], [0.92, 0]], t - 0.07) - sway(t - 0.07, 0.92, 3.5), base = tk([[0, w.lean!], [0.9, 0]], t);
-    const roll = tk([[0, w.roll!], [0.2, 2], [0.36, -6, "out"], [0.52, 4], [0.75, -1.5], [1.05, 0]], t);
-    return { ...legs(ch, go, H, L, R, { trailL: t < 0.09, toeL: tk([[0, o.toe], [0.07, -25], [0.13, -20], [0.2, 10], [0.27, 0]], t) }), z: go,
-      x: o.sc * tk([[0, 0], [0.36, -0.035], [0.55, 0.02], [0.95, 0]], t), lean, roll, tilt: -0.6 * roll, nod: -0.8 * (leanLate - base),
+    const roll = tk([[0, w.roll!], [0.2, 2], [0.36, -6, "out"], [0.52, 4], [0.75, -1.5], [1.05, 0]], t) + sway(t, 0.9, 2, 1.5, 3.5); // a small side wobble as it settles: from the front the lean is hidden
+    const gx = o.sc * tk([[0, 0], [0.36, -0.035], [0.55, 0.02], [0.95, 0]], t);
+    return { ...legs(ch, go, H, L, R, { gx, trailL: t < 0.09, toeL: tk([[0, o.toe], [0.07, -25], [0.13, -20], [0.2, 10], [0.27, 0]], t) }), z: go,
+      x: gx, lean, roll, tilt: -0.6 * roll, nod: -0.8 * (leanLate - base),
       twist: tk([[0, w.twist!], [0.27, -13, "out"], [0.46, 9], [0.7, -3], [1.0, 0]], t), sq: tk([[0, 0], [0.33, 0.035], [0.6, 0], [0.98, -0.02, "out"], [1.25, 0]], t),
-      armL: lk([[0, ang(w.armL)], [0.16, [42, 70, 95, 40], "out"], [0.36, [62, -35, 18, 0], "out"], [0.6, [58, 55, 75, -10]], [0.82, [50, 48, 82, -5]], [1.32, [13, 4, 20, 16]], [1.6, [10, 0, 12, 20]]], t),
-      armR: lk([[0, ang(w.armR)], [0.16, [50, 15, 20, 0], "out"], [0.36, [40, 80, 105, 50], "out"], [0.6, [48, -10, 22, 0]], [0.95, [20, 5, 18, 15]], [1.25, [10, 0, 12, 20]]], t),
+      armL: lk([[0, ang(w.armL)], [0.16, [42, 70, 95, 40], "out"], [0.36, [62, -35, 18, 0], "out"], [0.6, [58, 55, 75, -10]], [0.8, [46, 14, 42, 0]], [1.0, [34, 24, 50, 6]], [1.32, [13, 4, 20, 16]], [1.6, [10, 0, 12, 20]]], t),
+      armR: lk([[0, ang(w.armR)], [0.16, [50, 15, 20, 0], "out"], [0.36, [40, 80, 105, 50], "out"], [0.6, [48, -10, 22, 0]], [0.78, [38, 20, 40, 5]], [0.98, [22, 2, 20, 14]], [1.25, [10, 0, 12, 20]]], t),
       hairLift: tk([[0, 0], [0.3, 0.5], [0.95, 0]], t) };
   },
   /** down on one knee (1.8 s): the caught foot stays caught and drags, the free foot hops ahead, the hips sink, the knee lands, the torso rocks and settles */
@@ -229,8 +230,9 @@ export const moves3 = {
     const roll = tk([[0, w.roll!], [0.2, 3], [0.44, 5, "out"], [0.7, 2], [0.9, -3], [1.2, 0]], t);
     const fight = tk([[0.25, 0], [0.4, 1], [0.75, 1], [0.92, 0]], t) * Math.sin(2 * Math.PI * 2.6 * (t - 0.25)); // the hang before the knee goes: arms and torso keep working, nothing holds still
     const wob = (L: Limb3, k: number): Limb3 => ({ ...L, raise: L.raise! + 9 * k * fight, az: L.az! + 14 * k * fight });
-    return { ...legs(ch, go, H, L, R, { trailL: true, toeL: tk([[0, o.toe], [0.12, 0]], t), toeR: tk([[0.3, 0], [0.4, 12], [0.48, 0]], t) }), z: go,
-      x: o.sc * tk([[0, 0], [0.44, 0.03], [0.9, -0.01], [1.3, 0]], t), lean: lean + 2.5 * fight, roll: roll - 2 * fight, tilt: -0.6 * roll, nod: -0.8 * (leanLate - w.lean!) + sway(t, 0.9, 5, 2.2, 5),
+    const gx = o.sc * tk([[0, 0], [0.44, 0.03], [0.9, -0.01], [1.3, 0]], t);
+    return { ...legs(ch, go, H, L, R, { gx, trailL: true, toeL: tk([[0, o.toe], [0.12, 0]], t), toeR: tk([[0.3, 0], [0.4, 12], [0.48, 0]], t) }), z: go,
+      x: gx, lean: lean + 2.5 * fight, roll: roll - 2 * fight, tilt: -0.6 * roll, nod: -0.8 * (leanLate - w.lean!) + sway(t, 0.9, 5, 2.2, 5),
       twist: tk([[0, w.twist!], [0.42, 10, "out"], [0.9, 4], [1.3, 0]], t), sq: tk([[0, 0], [0.88, 0], [0.93, 0.05], [1.1, -0.01], [1.3, 0]], t),
       armL: wob(lk([[0, ang(w.armL)], [0.2, [70, 20, 25, -20], "out"], [0.5, [78, 5, 18, -30]], [0.9, [66, 20, 30, -10]], [1.1, [50, 30, 40, 0]], [1.55, [14, 5, 18, 20]], [1.8, [10, 0, 12, 20]]], t), 1),
       armR: wob(lk([[0, ang(w.armR)], [0.24, [64, 30, 30, -10], "out"], [0.55, [74, 10, 22, -25]], [0.94, [60, 25, 34, -10]], [1.2, [40, 30, 45, 0]], [1.65, [12, 5, 16, 20]], [1.8, [10, 0, 12, 20]]], t), -1),
