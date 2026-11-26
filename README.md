@@ -18,7 +18,7 @@ Say *"Use the cartoon short skill and make a short about ..."* in Claude Code. C
 Two character systems ship with it.
 
 - **Flat ink cards** (`toon.ts`, `cast.ts`): camera-facing cards with bean heads, 40 expressions, and front, 3/4 and side views.
-- **toon3d** (`bank/toon3d/`: `toon3d.ts`, `poses3d.ts`, `designs3d.ts`, `wardrobe3d.ts`, `face3d.ts`, `hair3d.ts`, `acting3d.ts`): real 3D models that read as 2D. They have flat fill, one hard shadow step, an inverted-hull ink line and drawn faces. Every joint is rigged, with FK angles, 2-bone IK to landmark targets, auto-grounding and 58 pose presets. There are also cycles: walk, run, idle, wave, talk, cheer, jump and more. The engine is generic: a new look is a `Design` (body proportions, colours, head shape, face drawing, hair and hats). How-to: [`toon3d.md`](templates/engine/src/videos/bank/toon3d/toon3d.md).
+- **toon3d** (`bank/toon3d/`: `toon3d.ts`, `poses3d.ts`, `designs3d.ts`, `wardrobe3d.ts`, `face3d.ts`, `hair3d.ts`, `acting3d.ts`): real 3D models that read as 2D. They have flat fill, one hard shadow step, an inverted-hull ink line and drawn faces. Every joint is rigged, with FK angles, 2-bone IK to landmark targets, auto-grounding and 58 pose presets. There are also cycles (walk, run, idle, wave, talk, cheer, jump and more) and three one-shot moves with planted feet and per-part timing: a stumble and save, a fall to one knee and a faceplant. The engine is generic: a new look is a `Design` (body proportions, colours, head shape, face drawing, hair and hats). `film3d.ts` mounts one in a film set (layer, shadows). How-to: [`toon3d.md`](templates/engine/src/videos/bank/toon3d/toon3d.md).
 
 | Same poses on the adult, stout and kid builds | Pose presets |
 |---|---|
@@ -55,7 +55,7 @@ Each preset from the front and the back:
 
 ![role presets](assets/roles.png)
 
-A self-check runs without a browser. It checks the mark limit, that a seed always gives the same person, and that the brows stay clear of every hat:
+A self-check runs without a browser. It checks the mark limit, that a seed always gives the same person, that no clothes line is drawn without a width, and that the brows stay clear of every hat:
 
 ```bash
 cd templates/engine && node_modules/.bin/esbuild scripts/wardrobe_check.ts --bundle --platform=node --log-level=error | node
@@ -85,21 +85,31 @@ You also need Node 18+, Python 3, ffmpeg, and [Remotion](https://www.remotion.de
 To start a film, copy `templates/engine/` into a new folder, run `npm install`, and ask Claude for a short.
 
 ## Layout
-| Path | What it is |
-|---|---|
-| `SKILL.md` | The skill: pipeline, rules, fixes and the final look values |
-| `references/house-rules.md` | Rules added on top of the original: gates, look B, world animation, sound |
-| `references/camera-moves.md`, `STYLE_BIBLE.md` | 27 camera moves; the script and visual formula |
-| `references/workflow/` | Look flow, scene craft, light and texture passes |
-| `references/reports/` | Measured reports: motion, depth, textures, characters, lighting, outlines, grade, sound |
-| `references/remake.md` | Rebuilding one reference short shot for shot, as a private test |
-| `references/outside/` | Notes on other makers' public workflows, read as data |
-| `references/looks/`, `references/cast/` | Reference sheets for style study, and the crew sheets |
-| `templates/engine/` | The current engine: sets, cards, toon3d and its wardrobe, look B (`pbr.ts`), draft and QA scripts, the toon3d test sheets (`scripts/toon3dsheet.ts`) |
-| `templates/bridge/` | Source of the first film, *The Bridge That Fell for a Song* |
-| `templates/scripts/` | `plan_lint`, look, colour and light gates, fitting, and the sound pipeline |
-| `templates/remake/` | Tools for the remake test |
-| `assets/` | Renders used in this README |
+`SKILL.md` is short on purpose: the rules, the choices and one line per pipeline step. Each reference file says at its top when to read it.
+
+| Path | What it is | Read it |
+|---|---|---|
+| `SKILL.md` | The rules that always apply, the style choices, the pipeline in one line per step, and a table of where to read next | first |
+| `references/pipeline.md` | Every pipeline step in full, the `plan_lint` checks, the final QA | before each step |
+| `references/house-rules.md` | The card kit, acting and camera grammar, long form, look A and look B, world animation | before planning a film |
+| `references/characters-3d.md` | The 3D character standard: sizes, look numbers and the decisions behind them | before any 3D character work |
+| `references/look-values.md` | The shipped look values and the measured look targets | before tuning light, colour, ink or lens |
+| `references/look-match-loop.md` | Matching a reference look with several agents | before a look-match pass |
+| `references/gotchas.md` | Render and engine gotchas, and the readability traps | before the first render and before staging a shot |
+| `references/sources.md` | Sources, study material and dated notes: the reasons behind the rules | when a rule's reason matters |
+| `references/camera-moves.md`, `STYLE_BIBLE.md` | 27 camera moves; the script and visual formula | at the shot plan and the script |
+| `references/workflow/` | Look flow, scene craft, light and texture passes | before look work |
+| `references/reports/` | Measured reports: motion, depth, textures, characters, lighting, outlines, grade, sound | as the source of numbers |
+| `references/remake.md` | Rebuilding one reference short shot for shot, as a private test | for a remake test |
+| `references/outside/` | Notes on other makers' public workflows, read as data | background |
+| `references/looks/`, `references/cast/` | Reference sheets for style study, and the crew sheets | style study; the crew |
+| `templates/engine/` | The current engine: sets, cards, toon3d and its wardrobe, look B (`pbr.ts`), draft and QA scripts, the toon3d test sheets (`scripts/sheet.sh`, `scripts/toon3dsheet.ts`) and the 360 outline check (`scripts/spin_check.py`) | copy it to start a film |
+| `templates/bridge/` | Source of the first film, *The Bridge That Fell for a Song* | for its look values |
+| `templates/scripts/` | `plan_lint`, look, colour and light gates, fitting, and the sound pipeline | run from the project |
+| `templates/remake/` | Tools for the remake test | for a remake test |
+| `assets/` | Renders used in this README | |
+
+Look B (the default world look) needs scanned textures, models and Earth maps that are not in this repo. Without them a film still renders, without the scans.
 
 Some notes point to the author's local folders (`~/Social/...`, `~/Sites/...`). They are background reading only; the skill works without them.
 

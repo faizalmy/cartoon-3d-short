@@ -1,6 +1,10 @@
-# House rules and additions (Faizal's, on top of the original SKILL.md)
+# House rules and additions (Faizal's, on top of the core skill)
 
 Everything here was added after the original skill. On 2026-11-24 the parts this file used to copy from SKILL.md (intro and house rules, pipeline, final look values, look targets, look-match loop, gotchas, readability traps) were merged into SKILL.md, so read SKILL.md first; this file keeps only the additions: the character kit, acting and camera, long form, look A and look B, the V1.2 lessons, the texture pass and the life layer.
+
+Since 2026-11-26 those merged parts live in their own files (`references/pipeline.md`, `look-values.md`, `look-match-loop.md`, `gotchas.md`); SKILL.md keeps the rules and points to them.
+
+**Contents:** Characters; Long form; Reference look A; World look B; V1.2 lessons; Life layer; World animation; Lessons from the 2026-11-24 remake test.
 
 ## Characters: the flat-card kit (toon.ts in `templates/engine/`, the newest; bridge toon.ts is older)
 - **Outfit fields** (type `Outfit`): jacket, pants, boots, skin, build (adult | stout | kid), hat (hair, cap, visor =

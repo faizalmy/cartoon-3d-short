@@ -3,7 +3,7 @@
 usage: python3 look_metrics.py <img> [<img> ...]   (render stills at scale 1: drafts measure soft)
 Targets, look A (painted, reference Shorts channel 2026-11-13): mean >= 35 %, floor >= 18 %, warm ~50-65 %,
 lapVar >= 700, edge >= 10 %, soft tiles <= 35 %.
-Targets, look B (real 3D render world, SKILL.md "World look B"): mean 30-50 %, floor 10-18 %, lapVar >= 1200 on wides
+Targets, look B (real 3D render world, references/look-values.md "World look B"): mean 30-50 %, floor 10-18 %, lapVar >= 1200 on wides
 (>= 700 close-ups), edge >= 14 %, soft tiles <= 20 %. Reference measured 1200-2200 / 14-26 % / 1-20 %."""
 import sys, numpy as np
 from PIL import Image, ImageFilter

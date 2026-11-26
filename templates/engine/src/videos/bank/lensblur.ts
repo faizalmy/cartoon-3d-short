@@ -165,7 +165,7 @@ export class CrispEffect extends Effect {
  *  NOINK layer, i.e. cards, sky and sprites, depth-tested against the world) keeps card pixels untouched, and card
  *  samples never enter a world pixel's blur, so no halo rings the characters' ink. Works on sqrt(colour) so HDR
  *  highlights do not overshoot. Why: look_metrics shrinks frames to a 480 px short side, so the 1-texel CrispEffect
- *  is averaged away and does not move lapVar (SKILL.md World look B). */
+ *  is averaged away and does not move lapVar (references/look-values.md, World look B). */
 const sharpFrag = /* glsl */ `
 uniform float amount;
 uniform float sigma;
