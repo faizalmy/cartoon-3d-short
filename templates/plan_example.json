@@ -3,6 +3,15 @@
     "3": "voice/final3/s3_words.json"
   },
   "camera_idea": "through the thing: every place change passes through the phone screen",
+  "frame": {
+    "from": "scenes/example_set.ts",
+    "subjects": {
+      "c3h": ["dave"],
+      "c3l": "skip: no one in it"
+    },
+    "height": { "dave": 1.75 },
+    "sit": { "dave": [[412, 520, 1.0]] }
+  },
   "intent": {
     "c3a": "It is midnight.",
     "c3b": "Dave is in bed with his phone.",

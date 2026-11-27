@@ -55,6 +55,34 @@ export const dolly = (pos: V3, look: V3, k: number, rest: Partial<Cam> = {}): Ca
 /** zoom push (camera stays put): tan(fov/2) shrinks by k */
 export const zoom = (pos: V3, look: V3, fov: number, k: number, rest: Partial<Cam> = {}): CamShot =>
   ({ pos, look, fov: (360 / Math.PI) * Math.atan(Math.tan((fov * Math.PI) / 360) * k), ...rest });
+/** shot sizes for frame(): [the part of the subject framed, from the top of the head down, as a share of its height; the share of the frame height that part fills] */
+export type Size = "ECU" | "CU" | "MCU" | "MS" | "FS" | "WS" | "EWS";
+// worked out for a 3.5-head character (head 0.5 m of 1.75) in 9:16: frame heights of about 0.3, 1.0, 1.3, 1.55 and 2.4 m, then the place
+export const SIZES: Record<Size, [number, number]> = { ECU: [0.14, 0.8], CU: [0.29, 0.5], MCU: [0.45, 0.6], MS: [0.62, 0.7], FS: [1, 0.72], WS: [1, 0.36], EWS: [1, 0.15] };
+/** a subject for frame(): the feet point, the height in metres (a 3.5-head adult stands 1.75; sitting on the floor about 1.0) and the width */
+export type Subj = { p: V3; h?: number; w?: number };
+/** frame subjects by shot size instead of typing a camera position (2026-11-27; the idea is from an outside kit, the code is ours).
+ *  The camera sits az degrees round from +z (0 = in front, looking -z; + = toward +x) and el degrees up, at the distance that makes the
+ *  framed part fill its share of the frame. sx / sy place the subject on screen (-1..1 of the half frame, + = right / up); push grows it
+ *  (1.1 = 10 % bigger). Several subjects: the box of their framed parts is fitted, in height and in the 9:16 width (an ECU of one subject
+ *  skips the width fit: it crops the head on purpose). The camera never goes lower than 0.12 m above the first subject's feet. Call it inside a key's
+ *  s(f) with the subjects' positions at f, so the camera follows them: s: (f) => frame([{ p: at("dave", f) }], "MS", { az: 30, el: 6 }). */
+export const frame = (subs: Subj[], size: Size, o: { az?: number; el?: number; fov?: number; sx?: number; sy?: number; push?: number; roll?: number } = {}): CamShot => {
+  const [part, fill] = SIZES[size], fov = o.fov ?? 40, T = Math.tan((fov * Math.PI) / 360), az = ((o.az ?? 0) * Math.PI) / 180, el = ((o.el ?? 0) * Math.PI) / 180;
+  const dir: V3 = [Math.sin(az) * Math.cos(el), Math.sin(el), Math.cos(az) * Math.cos(el)]; // from the subject to the camera
+  const right: V3 = [Math.cos(az), 0, -Math.sin(az)], up: V3 = [-Math.sin(az) * Math.sin(el), Math.cos(el), -Math.cos(az) * Math.sin(el)];
+  const C = subs[0].p, dot = (a: V3, b: V3) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+  let x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity, z0 = Infinity, z1 = -Infinity;
+  for (const s of subs) { const h = s.h ?? 1.75, w = (s.w ?? 0.5) / 2;
+    for (const y of [h, h - part * h]) for (const k of [-w, w]) { const d: V3 = [s.p[0] - C[0] + right[0] * k, s.p[1] - C[1] + y, s.p[2] - C[2] + right[2] * k], x = dot(d, right), yy = dot(d, up), zz = dot(d, dir);
+      z0 = Math.min(z0, zz); z1 = Math.max(z1, zz); x0 = Math.min(x0, x); x1 = Math.max(x1, x); y0 = Math.min(y0, yy); y1 = Math.max(y1, yy); } }
+  const fitW = size === "ECU" && subs.length === 1 ? 0 : (x1 - x0) / (2 * T * (9 / 16) * 0.9);
+  const d = Math.max((y1 - y0) / (2 * T * fill), fitW) / (o.push ?? 1);
+  const cx = (x0 + x1) / 2 - (o.sx ?? 0) * d * T * (9 / 16), cy = (y0 + y1) / 2 - (o.sy ?? 0) * d * T;
+  const cz = (z0 + z1) / 2; // aim at the middle of the framed part in depth too, or a raised camera sits too close
+  const look: V3 = [C[0] + right[0] * cx + up[0] * cy + dir[0] * cz, C[1] + up[1] * cy + dir[1] * cz, C[2] + right[2] * cx + up[2] * cy + dir[2] * cz];
+  return { pos: [look[0] + dir[0] * d, Math.max(look[1] + dir[1] * d, C[1] + 0.12), look[2] + dir[2] * d], look, fov, roll: o.roll ?? 0 };
+};
 /** placeholder framing: a slow push on the room's line-up from 5 m back */
 export const holdCam = (o: V3, a: number): Key[] => [{ f: a, s: (f) => dolly(P(o, 0, 1.6, 5), P(o, 0, 1.25, -1), pushK(f, a, 0.0012), { fov: 40 }) }];
 /** a placeholder shot of room o: [a, b) in light, the holdCam framing, an 8 f crossfade in (place/time change) */

@@ -16,6 +16,9 @@
 //             fx name is a toon.ts export (FAIL); "alive" naming a character, an fx card no film .ts uses (WARN).
 //             Absent keys count as empty
 //   13 DIRECT every shot has an "intent" line (20 words or fewer) and the film a "camera_idea"   WARN only, report
+//   14 FRAME  the subject's head is whole inside the frame (CROP) and the lens is 0.5 m or more from it (CAMFACE): FAIL on a
+//             run of 3 frames or more; a head under 2 % of the frame height is a WARN. Needs plan.json "frame" and a set file
+//             that exports at(key, f, dy) (the character's world position). It does not see what hides a subject
 // Run from the project root (esbuild resolves from there):
 //   node <skill>/templates/scripts/plan_lint.mjs [src/videos/bank]        exit 1 on any FAIL
 // plan.json (paths relative to the project root; labels like cuts.ts W: lowercased, punctuation stripped, '#k' for the
@@ -26,6 +29,8 @@
 //     "named": { "3:fridge": "fridge", "3:argument": "skip: an idea, the thread shows it" },
 //     "alive": { "c3h": ["fridge light", "steam"], "c3d": ["skip: phone insert, still"] },   per shot key (check 12)
 //     "intent": { "c3h": "The fridge is the only other thing awake." }, "camera_idea": "the watcher",   (check 13)
+//     "frame": { "from": "scenes/example_set.ts", "subjects": { "c3h": ["dave"], "c3l": "skip: no one in it" },   (check 14)
+//                "height": { "dave": 1.75 }, "sit": { "dave": [[412, 520, 1.0]] } },   height in m; sit = [from f, to f, height]
 //     "sound": { "actions": ["3:hits", "3:slams", 412],               optional (check 11 skips without it)
 //                "fx": { "3:hits": "fxBurst", "3:slams": ["fxPuff", "fxStars"], "412": "skip: off screen" },   (check 12)
 //                "places": { "amb_bedroom": ["c3b", "c3g"], "amb_server_hall": ["c3l"] },
@@ -39,9 +44,11 @@ const plan = JSON.parse(fs.readFileSync(path.resolve(dir, process.env.PLAN || "p
 // ---- load story.ts the way cam_speed.mjs does (browser globals stubbed) ----
 const { build } = createRequire(path.join(process.cwd(), "x.js"))("esbuild");
 const ownersTs = path.join(dir, "scenes", "index.ts"), hasOwners = fs.existsSync(ownersTs) && process.env.NO_PATH !== "1";
+const hasAt = !!plan.frame?.from && /export (const|function) at\b/.test(fs.readFileSync(path.join(dir, plan.frame.from), "utf8")); // a set file without it must not break the bundle
 const entry = `export { SHOTS, camAt } from ${JSON.stringify(path.join(dir, process.env.STORY || "story.ts"))};` +
   (hasOwners ? `\nexport { OWNERS } from ${JSON.stringify(ownersTs)};\nexport * as THREE from "three";` : "") +
-  (hasOwners && fs.existsSync(path.join(dir, "toon.ts")) ? `\nexport { crownOf } from ${JSON.stringify(path.join(dir, "toon.ts"))};` : "");
+  (hasOwners && fs.existsSync(path.join(dir, "toon.ts")) ? `\nexport { crownOf } from ${JSON.stringify(path.join(dir, "toon.ts"))};` : "") +
+  (hasAt ? `\nexport { at as subjectAt } from ${JSON.stringify(path.join(dir, plan.frame.from))};` : "");
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "plan-lint-")), outfile = path.join(tmp, "pl.mjs");
 await build({ stdin: { contents: entry, resolveDir: dir, loader: "ts" }, bundle: true, platform: "node", format: "esm", outfile,
   logLevel: "error", loader: { ".woff2": "empty", ".png": "empty", ".jpg": "empty" } });
@@ -49,7 +56,7 @@ const ctx = new Proxy({}, { get: (t, k) => (k in t ? t[k] : k === "measureText" 
 const canvas = () => ({ width: 300, height: 150, style: {}, getContext: () => ctx, toDataURL: () => "", addEventListener() {}, setAttribute() {}, removeAttribute() {}, appendChild() {} });
 globalThis.document = { createElement: canvas, createElementNS: canvas, fonts: { add() {}, load: async () => [] } };
 globalThis.window ??= globalThis; globalThis.FontFace ??= class { load() { return Promise.resolve(this); } };
-const { SHOTS, camAt, OWNERS, THREE, crownOf } = await import(outfile);
+const { SHOTS, camAt, OWNERS, THREE, crownOf, subjectAt } = await import(outfile);
 fs.rmSync(tmp, { recursive: true, force: true });
 
 // ---- words, labels, sentences ----
@@ -304,6 +311,47 @@ if (OWNERS && THREE) {
   if (long.length) out(`  WARN intent over 20 words (one thing per shot: split it or cut it): ${long.join(", ")}`);
   if (!idea) out(`  WARN no "camera_idea" (camera-moves.md section 3)`);
 }
+// 14 FRAME (2026-11-27, from the road and remake tests: the character was cut by the frame edge four times, each a re-render).
+// plan.json "frame": the subjects of each shot. Per frame the head (a ball of radius height / 7 under the crown) is projected
+// through camAt. CROP: any part of it outside the 9:16 frame. CAMFACE: the lens under 0.5 m from it. A run under 3 frames passes,
+// and so does a subject entering or leaving (fully out on one side of the run, whole on the other, 12 frames or fewer). It cannot see a wall, a prop or another character in front of the subject.
+if (plan.frame && subjectAt) {
+  const F = plan.frame, RUN = 3, PASSING = 12, bad = [], tiny = [], never = [], passed = [], HW = 360 * 9 / 16, keyOf = (s) => s.key ?? String(s.id); let seen = 0;
+  for (const [k, list] of Object.entries(F.subjects ?? {})) {
+    if (typeof list === "string") continue; // "skip: why"
+    if (!SHOTS.some((s) => keyOf(s) === k)) bad.push(`${k}: no shot has this key`);
+    for (const s of SHOTS.filter((s) => keyOf(s) === k)) for (const who of list) { // every frame of the shot, not only the voiced range
+      // per frame: "" = whole head in frame, CROP = partly out, OUT = fully out, CAMFACE = lens in the face
+      const st = [], f0 = s.a; let small = 0, n = 0;
+      for (let f = s.a; f < s.b; f++) { seen++;
+        const h = (F.sit?.[who] ?? []).find((r) => f >= r[0] && f < r[1])?.[2] ?? F.height?.[who] ?? 1.75, R = (F.height?.[who] ?? 1.75) / 7;
+        const c = camAt(s.id, f), p = subjectAt(who, f, h - R), z = dot(sub(p, c.pos), norm(sub(c.look, c.pos)));
+        const [sx, sy] = z > 0.01 ? proj(c, p) : [9e9, 9e9], r = z > 0.01 ? (R * 360) / Math.tan((c.fov * Math.PI) / 360) / z : 0;
+        const now = Math.hypot(...sub(p, c.pos)) < 0.5 ? "CAMFACE" : Math.abs(sx) - r > HW || Math.abs(sy) - r > 360 ? "OUT" : Math.abs(sx) + r > HW || Math.abs(sy) + r > 360 ? "CROP" : "";
+        st.push(now); n++; if (!now && 2 * r < 0.02 * 720) small++;
+      }
+      // a CROP run with the head fully out on one side and whole on the other is the subject entering or leaving (up to PASSING frames): not a fault
+      for (let i = 0; i < st.length; ) { if (st[i] !== "CROP" && st[i] !== "CAMFACE") { i++; continue; }
+        let j = i; while (j < st.length && st[j] === st[i]) j++;
+        const before = i ? st[i - 1] : "EDGE", after = j < st.length ? st[j] : "EDGE"; // a shot edge is unknown, not "out": a shot that opens on a cut head fails
+        const passing = st[i] === "CROP" && ((before === "OUT" && after === "") || (before === "" && after === "OUT")) && j - i <= PASSING;
+        if (passing) passed.push(`${k} ${who} f ${f0 + i}-${f0 + j - 1}`);
+        if (j - i >= RUN && !passing) bad.push(`${k} ${who}: ${st[i]} f ${f0 + i}-${f0 + j - 1} (${j - i} f)`);
+        i = j; }
+      if (st.every((x) => x === "OUT")) never.push(`${k} ${who}`);
+      if (small > n / 2) tiny.push(`${k} ${who} (${small}/${n} f)`);
+    }
+  }
+  const none = [...new Set(SHOTS.map(keyOf))].filter((k) => !(k in (F.subjects ?? {})));
+  out(`\n14 FRAME ${bad.length ? "FAIL" : tiny.length || none.length ? "WARN" : "PASS"}  ${Object.keys(F.subjects ?? {}).length} shots with subjects, ${seen} frames checked; ${bad.length} run(s) of a cut head or a lens in a face`);
+  for (const b of bad) out(`  FAIL ${b}`);
+  if (tiny.length) out(`  WARN head under 2 % of the frame height for most of the shot: ${tiny.join(", ")}`);
+  if (never.length) out(`  WARN never in frame: ${never.join(", ")}`);
+  if (passed.length) out(`  note: enters or leaves the frame (not a fault): ${passed.join(", ")}`);
+  if (none.length) out(`  WARN shots with no subjects listed (or "skip: why"): ${none.join(", ")}`);
+  if (bad.length) fails++;
+} else if (plan.frame) { out(`\n14 FRAME FAIL  ${plan.frame.from} does not export at(key, f, dy)`); fails++; }
+else out(`\n14 FRAME SKIP  add "frame": {"from": "scenes/<set>.ts", "subjects": {"<shot>": ["<cast key>"]}} to plan.json (the set file exports at(key, f, dy))`);
 // 11 SOUND (Faizal 2026-11-24, "Sound every action"). plan.json "sound": the actions that must make a sound (word
 // labels as in "named", or frames), the ambience bed id for each place (a list of shot keys), and optionally the cue and
 // music plan paths. FAIL: an action with no one-shot cue within +-3 f; a place shot under 80 % covered by its bed

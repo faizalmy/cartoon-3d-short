@@ -168,6 +168,9 @@ folder's `private/`, not in this skill.
   that lifts on the shock, a wider opening frame and an aerial that shows the horizon.
 - **Still different:** no cap to lift off the head (our role is hatless), no leaf burst, simpler clouds and crown.
 - **The scripts are kept as templates**: `templates/remake/blender_remake_example.py` and `blender_remake_staging.ts.txt`; the checklist is `references/remake.md` section 7.
+- **Extended to 20 s the same day** (seconds 10 to 20: five beats, three more characters, night, a truck): what that
+  added is in `references/remake.md` "Longer remakes". New tools: `templates/blender/hybrid_still.sh` (composite stills
+  for a list of frames) and `hybrid_join.sh NIGHT="<from> <to>"` (dim the characters while the world is dark).
 
 ## Not done
 

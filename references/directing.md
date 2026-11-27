@@ -52,6 +52,30 @@ shot, because the orbit can push a character at the edge out of frame. plan_lint
 read the camera through `camAt`, so they see the orbit. On the template's own example (stills, 2026-11-26) the orbit
 left the right-hand card touching the frame edge at the end of shot e2: frame a two-shot with room on both sides.
 
+**plan_lint 14 FRAME (2026-11-27)** does that check on every frame instead of two stills. List who each shot is about in
+`plan.json`:
+
+```json
+"frame": { "from": "scenes/<set>.ts", "subjects": { "road": ["dave"], "c3l": "skip: no one in it" },
+           "height": { "dave": 1.75 }, "sit": { "dave": [[1504, 1611, 1.0]] } }
+```
+
+- The set file exports `at(key, f, dy)`, the character's world position at frame `f` raised by `dy` (the same export
+  `cam_export.mjs` uses for the Blender foreground pass).
+- **FAIL:** the head is partly outside the frame (CROP) or the lens is under 0.5 m from it (CAMFACE), for 3 frames or
+  more in a row. **WARN:** the head is under 2 % of the frame height for most of the shot; a shot has no subjects listed.
+- `sit` gives the head height for a frame range when the character is not standing (sitting, crouched, lying).
+- First run, on the road remake: it found the head cut by the left edge on 5 frames of a camera change that two earlier
+  looks at the clip had missed. The fix was two `frame()` keys (camera-moves.md "Frame by subject and size").
+- On the engine template's own example it found the e2 fault described above by itself (right-hand card cut for 59
+  frames). The template example is left as it is; a new film lists its subjects and fixes what the check finds.
+- An ECU crops the head on purpose: list that shot as `"skip: ECU"`.
+- A subject entering or leaving passes (fully out on one side of the run, whole on the other, 12 frames or fewer) and is
+  listed as a note; a shot that opens or ends on a cut head fails; a subject never in frame is a WARN. All three seen
+  in the 20 s remake test. Not yet forced in a test: CAMFACE (the lens in a face).
+- **It cannot see** a wall, a prop, another character or the Blender world in front of the subject, feet cut by the
+  frame, or a pose that moves the head (a deep bend, a throw): `at` gives the feet point only. Stills still cover those.
+
 ## The test (2026-11-26)
 
 One beat, 8 s, two 3D toon characters, the same acting three times: a builder brags, an officer behind him notices and

@@ -104,3 +104,49 @@ Checks that caught real faults: which way the character faces (render the charac
 a prop seen edge-on (a wheel must face the lens); the character cut by the frame edge in the wide; an aerial with no
 horizon; dust as solid balls (alpha 0.22, more and smaller). Not scored with `check.py` yet: judged on the stacked
 pairs by the maker only.
+
+### Longer remakes: several beats, several characters (third test, 20 s, 2026-11-27)
+
+Seconds 10 to 20 of the same reference: five beats, three new characters, a sign that counts, a lit arrow sign, a
+day-to-night change, three more cars, a truck and a chair. Templates: `templates/remake/blender_remake_b_example.py`
+(exec'd by the first script) and the second half of `blender_remake_staging.ts.txt`. What the longer build added:
+
+- **One shot per beat, cut where the reference dissolves.** plan_lint 14 lists subjects per shot, so a character who
+  is parked off-set for most of one long shot would fail it. The reference joins these beats with 3 to 4 frame
+  dissolves; the Blender pass has one camera per frame, so ours are hard cuts. Say so in the report.
+- **Key every camera with `frame()` and run plan_lint 14 before the first still.** It found three faults with no
+  render at all: the pull-back that left the ladder worker cut at the edge, the fly-down that grazed the head, and a
+  `push` that cut the ladder worker again. Each fix was one more subject in the key or a looser `push`.
+- **One `lead` per frame for the foreground pass.** `cam_export.mjs` takes one `CHR`; export `at("lead", f)` from the set
+  file and let it pick the nearest character of each beat. Only the lead is hidden by nearer things, so stage the
+  others clear of anything in front of them, and give a cab real openings where the driver shows (no glass mesh).
+- **Stills without a full render: `templates/blender/hybrid_still.sh 300,340,372,...`** composites the world, the
+  foreground and both character passes for a list of frames (13 frames in about 4 minutes; the full 600 take about
+  25). Every layout fix in this test was made on stills.
+- **Night is five keys moving together:** the sun's energy and colour, the sky strength, the haze colour in every
+  ground material (keep the sockets in a list when the materials are built), and the clouds' own glow. Miss one and
+  it shines in the dark. First try was black (sun 0.22, sky 0.16); the reference's night is dusk (sun 0.9, sky 0.5).
+  The characters are not lit by Blender: `hybrid_join.sh NIGHT="<from> <to>"` dims and cools them after the matte.
+- **The Blender frame is the film frame + 1.** The camera is keyed at row + 1, so a prop hidden "at the cut" in film
+  frames goes one frame early: the old shot shows one frame of the new shot's props (seen at all three cuts, and the
+  last night frame in daylight). The template adds `OFF = 1` in every key helper. Check the frame before and after
+  each cut on the first render.
+- **A prop keyed in two places drifts between them.** The wreck hidden at one cut and shown again at a later one rose
+  out of the ground through the shots between. Key "still hidden" on the frame before it comes back.
+- **Walk speed:** distance over frames before picking a cycle. 4.2 m in 22 frames is a sprint (5.7 m/s); a walk is
+  about 1.8 m in 22 frames.
+- **An open door hides who climbs out.** The foreground pass puts it over the character; swing it edge-on to the lens.
+- **Never key "until the end" with `len(K)`.** The first half's wreck had a last key at the clip's last frame; when the
+  clip grew from 300 to 600 frames it crept back into the last shot. End a prop on a fixed frame and move it away on
+  the next one.
+- **Signs are Blender text objects** (`text()` in the template: upright, centred, facing a film yaw). A number that
+  flips is two text objects squashed in and out on their height.
+- **Stack against the reference after the first full render and read the shot sizes.** Beats and timing matched on
+  the first render; three shots stood much further back than theirs (the night wide, the truck side view, the arrow).
+  A 6 m truck cannot be both whole and large in 9:16: the reference lets the bed run out of frame, so frame the cab
+  (`w: 4.4`), not the truck. A `push` on the arrow shot cut the ladder worker and plan_lint 14 refused it.
+- **A sign under a tree crown hides its top.** The plate that drops onto the panel landed in the leaves; land it on
+  the panel face.
+- **A raised or seated character needs a `sit` range** in `plan.json` "frame" (the ladder: head at 3.1 m; the cab: 2.3 m),
+  and a `y` in the pose; `at()` only gives the ground point.
+

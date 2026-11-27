@@ -11,6 +11,46 @@ Our tools (`templates/engine/src/videos/bank/kit.ts`, `story.ts`): `dolly(pos, l
 plus punch, `zoom` fov change, `holdCam` / `holdShot` a resting shot, `glide` / `smooth` easing, `kicks` impact shakes,
 `xfade` crossfade, `FLASH_AT`, `FOREGROUND` near props, `life()` orbit + one reframe per long shot, `dofAt` lens blur.
 
+### Frame by subject and size: `frame()` (2026-11-27)
+
+Say who is in the shot and how big, not where the camera stands. `frame(subjects, size, opts)` in `kit.ts` returns the
+camera for a key, so it drops into any `s(f)`:
+
+```ts
+{ f: A + 15, dur: 13, s: (f) => frame([{ p: at("dave", f) }], "MS", { az: 30, el: 6, fov: 44 }) },
+```
+
+- **Subject:** `{ p, h, w }` = feet point, height in metres (1.75 standing adult, about 1.0 sitting on the floor), width.
+  A prop is a subject too (a tree: `{ p: base, h: 8.5, w: 2 }`). Two or more subjects: all of them are fitted.
+- **Size:** how much of the subject, from the top of the head down, and how much of the frame height it fills.
+
+  | Size | Part framed | Fills | Frame height (1.75 m adult) | Use |
+  |---|---|---|---|---|
+  | ECU | 14 % (the eyes) | 80 % | 0.3 m | one look, one detail; crops the head on purpose |
+  | CU | 29 % (the head) | 50 % | 1.0 m | a face reacting |
+  | MCU | 45 % (chest up) | 60 % | 1.3 m | talking, most reactions |
+  | MS | 62 % (hips up) | 70 % | 1.55 m | acting with the arms |
+  | FS | all | 72 % | 2.4 m | whole-body acting, a fall, a walk |
+  | WS | all | 36 % | 4.9 m | the subject in its place |
+  | EWS | all | 15 % | 11.7 m | the place, the subject small |
+
+  The numbers are ours, worked out for the 3.5-head build in 9:16 (a 0.5 m head just fits the width at CU). The box is
+  also fitted to 90 % of the frame width, which decides wide subjects and groups. An ECU of one subject skips the width
+  fit, so plan_lint 14 will fail it: list that shot as `"skip: ECU"` in `plan.json` "frame".
+- **Options:** `az` degrees round the subject from in front (0 = camera on +z, + = toward +x), `el` degrees up (negative
+  = a low camera looking up), `fov`, `sx` / `sy` place the subject on screen (-1..1 of the half frame; `sy: -0.35` sets it
+  low to leave sky), `push` (1.1 = 10 % bigger), `roll`.
+- **It follows.** Pass the subject's position at `f` and the camera rides with a walk, a fall or a throw. A typed
+  `pos` / `look` key stays put while the character leaves the frame: that was the fault in the road remake.
+- **Moves still come from the keys.** Two `frame()` keys with different size or `az` give the push, pull or arc between
+  them; `dolly` and `pushK` are still right for a move along a line you choose.
+- **Limits:** the subject is a box, not the pose. A lying or thrown body is wider than its `w`: give it a bigger `w` or a
+  wider size. It does not know walls: plan_lint 8 PATH still checks the camera's path. The camera is held 0.12 m above
+  the first subject's feet, so a low angle cannot go under the ground.
+- **Self-check:** `templates/scripts/frame_test.ts` (run line in its header): every size at 3 angles fills its share
+  within 0.05, each size stands further back than the one before, two subjects stay inside the width, `sx` lands where
+  asked. 25 of 25 pass (2026-11-27).
+
 ## 1. Pick the move by what the scene is doing (7)
 | # | The scene | The move | Build it with |
 |---|---|---|---|

@@ -10,6 +10,8 @@ export const ROOM: V3 = ROOMS.example;
 /** where the two characters stand (floor level) and what sits between them */
 export const BEA_AT: V3 = P(ROOM, -0.75, 0, -1.4), GUS_AT: V3 = P(ROOM, 0.75, 0, -1.4);
 export const TABLE_AT: V3 = P(ROOM, 0, 0, -3.2);
+/** where a cast member stands at frame f, raised by dy: plan_lint 14 FRAME and cam_export.mjs read this. Moving characters return their path here */
+export const at = (k: "bea" | "gus", _f: number, dy = 0): V3 => { const p = k === "bea" ? BEA_AT : GUS_AT; return [p[0], p[1] + dy, p[2]]; };
 
 export const buildExample = (root: THREE.Object3D): SetUpdate => {
   placeholderRoom(root, ROOM, { floor: "#9a6e4c", wall: "#d8b48a", back: "#c9946a", ceil: "#e8d2b4" });

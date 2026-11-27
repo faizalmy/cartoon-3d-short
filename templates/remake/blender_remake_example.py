@@ -1,5 +1,5 @@
 # PRIVATE remake test of a reference Short's first 10 s (2026-11-27), never to publish. Outdoor: a straight road through flat fields, a tall-grass verge, one big tree. EEVEE, camera from story.ts.
-# Run: Blender -b --factory-startup --python-exit-code 1 -P blender/blender_remake_example.py    env: FRAMES="1,90,220" or "all", OUT=dir, FG=1 (foreground pass), REG=1, PCT=50
+# Run: Blender -b --factory-startup --python-exit-code 1 -P blender/road.py    env: FRAMES="1,90,220" or "all", OUT=dir, FG=1 (foreground pass), REG=1, PCT=50
 # Film metres (x right, y up, z to the camera) -> Blender (x, -z, y). Film frame ROAD0 = Blender frame 1.
 # FG=1 renders only what is NEARER than the character (far clip keyed to his depth, transparent film): it goes over him in the join.
 import bpy, json, math, os, random
@@ -15,7 +15,7 @@ for o in list(bpy.data.objects): bpy.data.objects.remove(o)
 V = lambda x, y, z: Vector((x, -z, y))
 random.seed(7)
 K = json.load(open(os.path.join(HERE, os.environ.get("CAM", "cam_remake.json"))))
-HORIZON = "#cfd6de"
+HORIZON = "#cfd6de"; FADES = []  # the haze colour sockets, so night can key them
 
 def lin(hexc):
     c = [int(hexc[i:i + 2], 16) / 255 for i in (1, 3, 5)]
@@ -24,7 +24,7 @@ def lin(hexc):
 def fade(nt, col_socket, b, d0=120.0, d1=1500.0):
     """mix a colour toward the horizon colour with distance from the camera (EEVEE haze made no usable fog), then into the BSDF"""
     cd = nt.nodes.new("ShaderNodeCameraData"); mr = nt.nodes.new("ShaderNodeMapRange"); mr.inputs["From Min"].default_value = d0; mr.inputs["From Max"].default_value = d1
-    mx = nt.nodes.new("ShaderNodeMixRGB"); mx.inputs[2].default_value = (*lin(HORIZON), 1)
+    mx = nt.nodes.new("ShaderNodeMixRGB"); mx.inputs[2].default_value = (*lin(HORIZON), 1); FADES.append(mx.inputs[2])
     nt.links.new(cd.outputs["View Distance"], mr.inputs["Value"]); nt.links.new(mr.outputs["Result"], mx.inputs[0]); nt.links.new(col_socket, mx.inputs[1]); nt.links.new(mx.outputs[0], b.inputs["Base Color"])
 
 def mat(name, hexc, rough=0.7, emit=0.0, far=False, speck=0.0):
@@ -177,13 +177,15 @@ parts = [box("van_body", 5.5, 7.3, 0.35, 1.25, -2.2, 2.2, VAN), box("van_top", 5
 for x in (5.55, 7.25):
     for z in (-1.4, 1.4): parts.append(limb("wheel", (x - 0.11, 0.36, z), (x + 0.11, 0.36, z), 0.36, 0.36, TYRE, 20))
 for p in parts: p.parent = van; p.matrix_parent_inverse = van.matrix_world.inverted()
-for f, x, z, rz, sy in ((1, 3.0, -110, 0, 1), (36, 3.0, -110, 0, 1), (98, 3.0, -15, 0, 1), (108, 1.0, -5.9, -0.7, 1), (111, 1.0, -5.8, -0.7, 0.86), (len(K), 1.0, -5.8, -0.7, 0.86)):
+for f, x, z, rz, sy in ((1, 3.0, -110, 0, 1), (36, 3.0, -110, 0, 1), (98, 3.0, -15, 0, 1), (108, 1.0, -5.9, -0.7, 1), (111, 1.0, -5.8, -0.7, 0.86), (min(len(K), 283), 1.0, -5.8, -0.7, 0.86)):
     van.location = V(x, 0, z); van.rotation_euler = (0, 0, rz); van.scale = (1, sy, 1)
     for ch_ in ("location", "rotation_euler", "scale"): van.keyframe_insert(ch_, frame=f)
+if len(K) > 283:
+    van.location = V(1.0, -40, -5.8); van.keyframe_insert("location", frame=284)
 for fc in (van.animation_data.action.fcurves if hasattr(van.animation_data.action, "fcurves") else []):
     for kp in fc.keyframe_points: kp.interpolation = "LINEAR"
 wheel = limb("loose_wheel", (0, 0, -0.11), (0, 0, 0.11), 0.36, 0.36, TYRE, 20); hub = limb("hub", (0, 0, -0.12), (0, 0, 0.12), 0.2, 0.2, mat("hub", "#b9c0c8", 0.3), 12); hub.parent = wheel; hub.matrix_parent_inverse = wheel.matrix_world.inverted()
-for f, x, y, z, flat in ((1, 1.0, -2, -5.9, 0), (107, 1.0, -2, -5.9, 0), (108, 0.4, 0.36, -4.6, 0), (128, -0.9, 0.36, -3.0, 0), (148, -1.6, 0.36, -2.4, 0), (156, -1.7, 0.12, -2.3, 1), (len(K), -1.7, 0.12, -2.3, 1)):
+for f, x, y, z, flat in ((1, 1.0, -2, -5.9, 0), (107, 1.0, -2, -5.9, 0), (108, 0.4, 0.36, -4.6, 0), (128, -0.9, 0.36, -3.0, 0), (148, -1.6, 0.36, -2.4, 0), (156, -1.7, 0.12, -2.3, 1), (283, -1.7, 0.12, -2.3, 1), (284, -1.7, -40, -2.3, 1)):
     wheel.location = V(x, y, z); wheel.delta_rotation_euler = (flat * math.pi / 2, 0, 0); wheel.keyframe_insert("location", frame=f); wheel.keyframe_insert("delta_rotation_euler", frame=f)
 for i in range(7):
     d = box("bit", -0.09, 0.09, -0.05, 0.05, -0.12, 0.12, VAN if i % 2 else GLASS); a_ = random.uniform(0, math.tau); r_ = random.uniform(1.0, 3.2)
@@ -198,6 +200,8 @@ w = bpy.data.worlds.new("w"); sc.world = w; w.use_nodes = True; nt = w.node_tree
 tc = nt.nodes.new("ShaderNodeTexCoord"); se = nt.nodes.new("ShaderNodeSeparateXYZ"); rp = nt.nodes.new("ShaderNodeValToRGB")
 rp.color_ramp.elements[0].position = 0.0; rp.color_ramp.elements[0].color = (*lin("#b4b8bc"), 1); rp.color_ramp.elements[1].position = 0.6; rp.color_ramp.elements[1].color = (*lin("#486d9b"), 1); rp.color_ramp.interpolation = "EASE"
 nt.links.new(tc.outputs["Generated"], se.inputs[0]); nt.links.new(se.outputs["Z"], rp.inputs[0]); nt.links.new(rp.outputs["Color"], bg.inputs["Color"]); bg.inputs["Strength"].default_value = E("WORLD", 2.2)
+
+if len(K) > 283: exec(open(os.path.join(HERE, "blender_remake_b_example.py")).read())  # seconds 10-20
 
 # ---- shadow casters that follow the character (cam json "chr": x, z per frame; "sit" from frame SIT)
 SIT = int(E("SIT", 34)); STAND = int(E("STAND", 146)); DARK = mat("px", "#111111")
