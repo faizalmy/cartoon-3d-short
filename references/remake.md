@@ -72,9 +72,35 @@ What moved the numbers:
 
 What did not move: SSIM stays near 0.27 because framing, set dressing and character poses differ by a few pixels everywhere. Reaching the one-frame-late control would need pixel-exact cameras, sets and acting on every frame.
 
-## 7. Second remake test: 10 s with the Blender world (2026-11-27)
+## 7. Remake with the Blender world: the checklist (second test, 2026-11-27)
 
-The first 10 s of another reference Short, beat for beat, with the world in Blender EEVEE and a 3D toon character.
-Method (frame list of beats, world events keyed in the Blender script, frame-for-frame stack), results and what is
-still missing: `references/blender-world.md` "Remake test". The acting rules it gave: `references/characters-3d.md`
-"Acting like the reference". Not scored with `check.py` yet: it was judged on stacked frame runs by the maker only.
+The first 10 s of another reference Short, beat for beat, world in Blender EEVEE, a 3D toon character on top.
+Templates: `templates/remake/blender_remake_example.py` (the world and its events) and
+`templates/remake/blender_remake_staging.ts.txt` (the character and the camera). Both rebuild a reference's own gag:
+they are a private test, never a film. Results and gaps: `references/blender-world.md` "Remake test".
+
+**"Replicate" means their beats, not our own story in their look.** The first try built an own story; it tested
+nothing, because no frame of it could be held against a frame of theirs.
+
+Do these in order. Each one was skipped or done late in the test, and cost a re-render.
+
+1. **Transcribe the reference first** (`mlx_whisper`, word times). The words say what each move is for, and each
+   move lands 0 to 3 frames before its word.
+2. **Cut the reference into 30 fps runs** cropped on the character (`fps=30,select=...,crop=...,tile=`). Write the
+   beats as a frame list: pose changes, world events, camera landings.
+3. **Stage the set from their frame**: where the character stands against the hero object, which way the road
+   runs, what is short grass and what is tall. Move the hero object rather than bend the camera around it.
+4. **Key the world events in the Blender script on the same frame numbers** (grow = scale one parent empty, height
+   before width; a vehicle on location and rotation keys; loose parts and dust puffs on keys).
+5. **Key the character**: `at()` for position and yaw, then the pose chain, one `mix3` per beat with a 2 to 4 frame
+   snap and a follow-through term. Rules: `references/characters-3d.md` "Acting like the reference".
+6. **Check stills before any full render**: a dozen frames, world pass + character + foreground pass composited,
+   stacked under the same reference frames. Fix facing, framing and scale here.
+7. **Full render, then stack ours beside theirs** (`hstack`, their audio) and tile the pairs: every frame for the
+   fast first second, every 2nd to 6th after. Read the pairs. A 4 fps sheet of our clip alone proves nothing.
+8. **Write down what still differs** and stop when a pass changes nothing a viewer would see.
+
+Checks that caught real faults: which way the character faces (render the character alone, big, on a flat colour);
+a prop seen edge-on (a wheel must face the lens); the character cut by the frame edge in the wide; an aerial with no
+horizon; dust as solid balls (alpha 0.22, more and smaller). Not scored with `check.py` yet: judged on the stacked
+pairs by the maker only.

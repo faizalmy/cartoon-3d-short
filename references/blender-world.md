@@ -164,8 +164,10 @@ folder's `private/`, not in this skill.
 - **Short grass where the action is.** The reference keeps the acting spot mown and the tall grass in front.
 - **Disk:** every pass of 300 PNG frames is 100 to 240 MB. Delete old pass folders between runs; a full disk
   stopped one render here.
-- **Still different after this pass:** no seed in the hand, no dust or leaf burst, the cap that lifts off the
-  head, our clouds and crown, and his size in the opening frame.
+- **Second pass added** a seed that drops into the hole, dust puffs at the burst, the landing and the crash, hair
+  that lifts on the shock, a wider opening frame and an aerial that shows the horizon.
+- **Still different:** no cap to lift off the head (our role is hatless), no leaf burst, simpler clouds and crown.
+- **The scripts are kept as templates**: `templates/remake/blender_remake_example.py` and `blender_remake_staging.ts.txt`; the checklist is `references/remake.md` section 7.
 
 ## Not done
 

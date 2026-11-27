@@ -1,0 +1,32 @@
+// Film side of the Blender remake example (references/remake.md section 7). Not compiled: paste the two parts into a
+// project's scenes/<set>.ts (the CAST entry) and scenes/<film>.ts (the shot). PRIVATE test staging, never to publish.
+// ROAD0 = the shot's first film frame. All numbers after it are frames read off the reference at 30 fps.
+// The set file's build mounts the characters only (the world is blender_remake_example.py) and exports at(key, f, dy).
+
+// ---- 1. the CAST entry: position and yaw per frame, then the pose per frame
+  walker: { role: "student", seed: 5, // PRIVATE remake test (2026-11-27): the reference's first 10 s beat for beat, our own model. Never to publish.
+    // reference frames: bends to plant 7, tree bursts 17, thrown back 22-34, sits, car hits 108, wheel rolls by, stands 135-148, akimbo
+    at: (f) => { const l = f - ROAD0; if (l < 0) return [0, 60, 0]; const u = s01((l - 22) / 12); return [-1.6 - 1.0 * u, -3.7 + 0.4 * u, 42 - 12 * u]; },
+    pose: (f, ch) => { const l = f - ROAD0, k = (a: number, d = 4) => s01((l - a) / d), hit = (a: number) => Math.max(0, 1 - Math.abs(l - a - 2) / 4);
+      const u = Math.min(1, Math.max(0, (l - 22) / 12)), armD = { raise: 55, az: 0, bend: 8, roll: 20 };
+      let p: Pose3 = { ...POSES3.holdOne, nod: -10, lean: -4 };                                                              // proud, shows the seed
+      p = mix3(p, { ...mix3(POSES3.stand, POSES3.crouch, 0.5, ch), lean: 55 - 13 * k(10, 8), nod: -78 + 14 * k(10, 8), armR: armD }, k(6, 3), ch);    // bends to the hole, then eases up a little
+      p = mix3(p, { ...POSES3.scared, lean: -8 - 14 * k(18, 10), nod: -30 }, k(16, 2), ch);                                  // jolts upright, keeps leaning back, looks up
+      p = mix3(p, { ...POSES3.fallBack, y: 0.5 * Math.sin(Math.PI * u) }, k(22, 2), ch);                                     // thrown back
+      p = mix3(p, { ...POSES3.sitFloor, lean: -14 - 12 * k(106, 2) * (1 - k(116, 8)), nod: -4 }, k(33, 2), ch);              // lands sitting; flinches at the crash
+      p = mix3(p, { ...POSES3.crouch, lean: 30 }, k(134, 5) * (1 - k(141, 6)), ch);                                          // gets his legs under him
+      p = mix3(p, { ...POSES3.akimbo, lean: -4 }, k(141, 7), ch);                                                            // stands, hands on hips
+      p = { ...p, sq: (p.sq ?? 0) + 0.1 * (hit(6) + hit(16) + hit(33) + hit(106)) };
+      const B = (n: number, e: string): [number, string] => [ROAD0 + n, e], R = ROAD0;
+      return layer3(p, perform({ f, seed: 22, eyes: [[R + 16, R + 34, () => eyes.gaze(0.2, -0.9)], [R + 60, R + 106, () => eyes.gaze(0.9, 0)], [R + 120, R + 150, () => eyes.gaze(0.6, 0.4)]],
+        beats: [[0, "smirk"], B(8, "grin"), B(12, "happy"), B(16, "shock"), B(34, "pained"), B(46, "deadpan"), B(98, "shock"), B(108, "grimace"), B(120, "deadpan"), B(140, "suspicious"), B(152, "deadpan")] }),
+        { nod: p.nod ?? 0, hairLift: k(16, 2) * (1 - k(40, 8)) + k(106, 2) * (1 - k(120, 8)), fx: { exclaim: k(16, 2) * (1 - k(30)), sweat: k(108, 2) * (1 - k(130)) } }); } },
+
+// ---- 2. the shot: every camera key lands on a beat of the reference
+{ key: "road", scene: 1, a: ROAD0, b: ROAD0 + 300, light: "test", cams: [
+    { f: ROAD0, s: (f) => dolly(P(ROOM, -1.1, 2.1, 2.8), P(ROOM, -0.9, 0.8, -4.5), pushK(f, ROAD0, 0.001), { fov: 50 }) },
+    { f: ROAD0 + 15, dur: 13, s: () => ({ pos: P(ROOM, -2.4, 1.0, 0.8), look: P(ROOM, -1.2, 1.9, -4), fov: 58, roll: 0 }) },
+    { f: ROAD0 + 31, dur: 14, s: () => ({ pos: P(ROOM, 2.4, 1.4, 7.4), look: P(ROOM, -0.7, 2.9, -6), fov: 60, roll: 0 }) },
+    { f: ROAD0 + 108, dur: 9, s: () => ({ pos: P(ROOM, -2.0, 1.0, 2.4), look: P(ROOM, -1.6, 0.95, -3.6), fov: 50, roll: 0 }) },
+    { f: ROAD0 + 160, dur: 20, s: () => ({ pos: P(ROOM, 4.7, 24, 40), look: P(ROOM, 4.7, 9, -160), fov: 50, roll: 0 }) },
+    { f: ROAD0 + 250, dur: 18, s: () => ({ pos: P(ROOM, 2.4, 1.6, 13), look: P(ROOM, 0.4, 3.4, -4), fov: 50, roll: 0 }) }], arc: 3, reframe: false },
