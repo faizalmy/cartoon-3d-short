@@ -75,3 +75,34 @@ export const perform = (o: { f: number; beats?: [number, string][]; mouths?: [nu
   }
   return { ...h, tilt: h.tilt! + ht, turn: h.turn! + hu, nod: h.nod! + (mouth ? 1.2 * mouth.mouthOpen : 0), expr, face: { ...face, ...(mouth ?? {}) } }; // the head dips on big mouths
 };
+
+// ---- gaze (2026-11-27): a face with nothing scripted is never dead front. It rests at a small three-quarter turn and tilt, and
+// looks at the nearest other character when one is close. The lens is a target only when the character speaks to the viewer.
+// (The idea is from an outside kit's notes; the code and the numbers are ours. Turn sign as yaw: + = toward +x when facing +z.)
+type P3 = [number, number, number];
+const wrap = (a: number) => ((((a + 180) % 360) + 360) % 360) - 180, clamp = (v: number, a: number, b: number) => Math.min(b, Math.max(a, v));
+/** head and eyes toward a world point. `self.p` is the character's own head point, `self.yaw` its body yaw in degrees (the third
+ *  value of the set's at()). The head takes up to `max` degrees of the turn (default 55) and the eyes the next 25; past that the
+ *  target is behind and the head only goes as far as it can. `k` (0..1) fades the whole look in. Layer it AFTER perform(). */
+export const lookAt = (self: { p: P3; yaw: number }, target: P3, o: { max?: number; k?: number; f?: number; seed?: number } = {}): Pose3 => {
+  const d = [target[0] - self.p[0], target[1] - self.p[1], target[2] - self.p[2]], k = o.k ?? 1, max = o.max ?? 55;
+  const rel = wrap((Math.atan2(d[0], d[2]) * 180) / Math.PI - self.yaw), up = (Math.atan2(d[1], Math.hypot(d[0], d[2])) * 180) / Math.PI;
+  const turn = clamp(rel * 0.8, -max, max), pitch = clamp(up * 0.7, -22, 26), a = o.f === undefined ? {} : alive(o.f, o.seed);
+  return { turn: turn * k + (a.turn ?? 0), nod: (-pitch / 0.65) * k + (a.nod ?? 0), tilt: clamp(rel, -90, 90) * 0.06 * k + (a.tilt ?? 0),   // the head only takes 65 % of nod
+    face: { look: clamp((rel - turn) / 25, -1, 1) * 2.6 * k * EYE_SIDE, lookY: -clamp((up - pitch) / 25, -1, 1) * 4.5 * k } };
+};
+const EYE_SIDE = 1; // which way a positive `look` moves the pupil; checked on a still
+/** the resting head with no one to look at: a three-quarter turn of 12..20 degrees and a 4..8 degree tilt, one side per seed */
+export const restGaze = (seed = 0, f?: number): Pose3 => {
+  const s = rnd(1, seed + 31) < 0.5 ? -1 : 1, a = f === undefined ? {} : alive(f, seed);
+  return { turn: s * (12 + 8 * rnd(2, seed + 31)) + (a.turn ?? 0), tilt: -s * (4 + 4 * rnd(3, seed + 31)) + (a.tilt ?? 0), nod: a.nod ?? 0, face: { look: s * 0.5 * EYE_SIDE } };
+};
+/** look at the nearest of `others` (head points) within `reach` metres (default 4), else rest. Eases between the two over the last
+ *  metre of reach, so a partner walking away does not snap the head. A scripted look (lookAt a prop, the lens) goes in a later layer. */
+export const autoGaze = (self: { p: P3; yaw: number }, others: P3[], o: { reach?: number; seed?: number; f?: number; max?: number } = {}): Pose3 => {
+  const reach = o.reach ?? 4, dist = (q: P3) => Math.hypot(q[0] - self.p[0], q[2] - self.p[2]);
+  const near = others.filter((q) => dist(q) > 0.05).sort((a, b) => dist(a) - dist(b))[0], rest = restGaze(o.seed, o.f);
+  if (!near || dist(near) >= reach) return rest;
+  const k = clamp(reach - dist(near), 0, 1), l = lookAt(self, near, { max: o.max, f: o.f, seed: o.seed }), mixv = (a = 0, b = 0) => a + (b - a) * k;
+  return { turn: mixv(rest.turn, l.turn), tilt: mixv(rest.tilt, l.tilt), nod: mixv(rest.nod, l.nod), face: { look: mixv(rest.face!.look, l.face!.look), lookY: mixv(0, l.face!.lookY) } };
+};

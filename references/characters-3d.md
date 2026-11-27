@@ -86,3 +86,29 @@ numbers and what is still missing: `references/blender-world.md` ("Acting agains
 - **Legs must be seen.** Tall grass or a low frame edge over the legs turns a walk into a glide.
 - **A wide hat hides the face** when the body bends or the camera is high. Use a hatless role for those shots.
 
+## Gaze: where a head looks with nothing scripted (2026-11-27)
+
+A face held dead front reads as a card, not a person. Three helpers in `toon3d/acting3d.ts`, layered LAST (after
+`perform()` and the body pose; a later layer wins). Leave gaze off while a move owns the head (a fall, a deep bend):
+
+```ts
+const [x, z, yaw] = CAST.dave.at(f), me = { p: [x, 1.5, z], yaw };            // own head point and body yaw
+layer3(body, perform({ f, beats }), autoGaze(me, [headOf("sara", f)], { seed: 4, f }));   // the nearest partner, else rest
+layer3(body, perform({ f, beats }), lookAt(me, signPoint, { f, seed: 4 }));               // a scripted look at a thing
+```
+
+- **`restGaze(seed, f)`**: no one near. A three-quarter turn of 12 to 20 degrees and a 4 to 8 degree tilt, one side
+  per seed, with the slow `alive` drift on top.
+- **`autoGaze(me, others, { reach })`**: looks at the nearest other head within `reach` (4 m), else rests. It eases
+  between the two over the last metre, so a partner walking off does not snap the head.
+- **`lookAt(me, point)`**: head and eyes to a world point: a prop, a sign, an event. The head takes 80 % of the turn
+  up to 55 degrees, the eyes the next 25; a target behind the body gets the head as far as it goes. `k` fades it in.
+- **The lens is a target only when the character speaks to the viewer** (`lookAt(me, camAt(...).pos)`). Otherwise
+  faces look at each other or at the thing the line is about.
+- All points are in one space (the set's own coordinates work). Head height: 1.5 m standing, add the pose's `y`.
+- Checked: `templates/scripts/gaze_test.ts` (8 of 8: turn sign, up, behind, yaw, rest, reach, nearest, ease) and on
+  stills of the remake cast (a worker on a ladder looks down at the other, who looks up at the sign, then rests).
+- Not done: it does not turn the body, it switches partner in one frame when the nearest changes, and it was not
+  run through a full render. The idea (rest at three-quarter, look at the nearest within 4 m) is from the outside
+  kit's notes (`~/Social/reports/research/2026-11-27-animated-shorts-kit.md`); the code and numbers are ours.
+

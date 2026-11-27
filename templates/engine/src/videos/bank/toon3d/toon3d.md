@@ -71,6 +71,7 @@ ch.pose(place3(moves3.stumble(t, ch, 1.1), yaw, x0, z0));        // 1.1 = walkin
 ch.pose(layer3(place3(moves3.kneeFall(t, ch), yaw, x0, z0), { expr: t > 0 && t < 1 ? "stunned" : "neutral" })); // faces are yours to layer (this line is a sketch: not run)
 ch.pose(layer3(perform({ f, seed, beats }), place3(moves3.stumble(t, ch), yaw, x0, z0)));    // with perform(), the acting layer goes FIRST
 ```
+Gaze goes LAST, after the body pose, so no face is dead front: `layer3(perform({...}), body, autoGaze(me, [otherHead], { seed, f }))`, or `lookAt(me, point)` for a scripted look (references/characters-3d.md "Gaze"). Leave it off while a move owns the head (a fall, a deep bend).
 
 - **Why not `act3`.** `act3` blends whole-body poses on one clock, so the torso, head, arms and legs all arrive together. That is the stiff puppet look. A move keeps one keyed track per part: the hips drop first, the torso follows, the head stays level about 0.07 s late, the arms are the last to come to rest.
 - **Feet are planted in the world.** The pose's `z` is the distance travelled in the character's own frame, and each foot holds its spot on the ground until a step carries it on. `place3(pose, yaw, x, z)` turns that into world x / z. Do not add your own travel on top. A move that shifts the hips sideways (the pose's `x`) passes that shift to the `legs` helper as `gx`, or the planted feet ride along with the hips.
