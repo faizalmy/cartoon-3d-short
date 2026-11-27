@@ -23,15 +23,16 @@ Three things to know before any shot with these characters (each is explained in
     heads (2.84 measured; reference 2.7-3.0); `slim` adults 0.6 head widths wide. Round head H/W 0.93 with a pointed crown and full jaw, no neck, a capsule torso
     0.8 head widths wide (straight sides, a flat bottom with round corners, not an oval or an egg: Faizal 2026-11-26), ink-dark stroke limbs, ink-dot hands, round stroke feet. Lidded deadpan eyes 0.26 R off centre,
     tapered brows high, a short tilted dash mouth; no blush, no catchlights, no nose. Plum ink #241726 heavier on the
-    shadow side (`inkBias`), a soft lavender crescent on faces and a stronger soft fall-off on clothes (`soft`). Wardrobe
+    shadow side (`inkBias`), faces that stay paper white in shade (only a trace of lavender; every role's skin is white unless the role sets one, Faizal 2026-11-27) and a stronger soft fall-off on clothes (`soft`). Wardrobe
     (`wardrobe3d.ts`, 2026-11-26): 9 outfits drawn round the body, prints, 19 marks (at most 5 per body), 16 low hats, 9
     hairstyles times 10 front cuts (2026-11-26), glasses, moustaches, beards and stubble, things worn on the head (headset, earrings, a pencil in a bun, sunglasses pushed up), carried bags, and 16 role presets (`roleRicks("builder", seed)`). No cloth sleeves:
     arms are always ink strokes. How-to and rules: `toon3d.md` "The wardrobe". Sheets: `?p=ricks`, `?p=wardrobe`. Any new 3D character meant to match Ricks Clips uses this build unless asked otherwise.
   - **Drawn-card look of the Ricks build (2026-11-26, measured on a reference Short; study in
     `~/Social/reports/research/2026-11-25-ricksclips-face-acting.md` "Character study"):**
     - **Line:** bold and smooth, never lumpy. Set in metres on the model (`ink`, `inkWorld`), so it scales with the
-      character. About 4.3 % of the head width on the lit side and 6 % on the shadow side (`ink: 0.027`, `inkBias: 0.22`;
-      re-measured 2026-11-26 on the reference's hero, Faizal: "outline need to be bold").
+      character. About 7.3 % of the head width on the lit side (`ink: 0.046`, `inkBias: 0.22`): 1.7x the line measured on the
+      reference's hero (4.3 % lit, 6 % shadow side, 2026-11-26), chosen by eye on 2026-11-27 against a flat-card kit at 540 px
+      (Faizal: "Yes, change default"). If it reads too heavy at full size, 0.027 is the measured value.
     - **Limbs and hands are drawn ink lines:** pure ink colour, so they take no outline (a part filled with the line colour
       gets no hull). Arm radius 0.018 m, leg 0.02 m, hand dot 0.038 m (Faizal: "make the leg and hand bolder").
     - **Stacked cards (`bodyBack: 0.26`, up to 1.9 times more from a low camera and 22 % more from the side, set by the shader):** the top of the torso sits 0.26 m further back in depth only (graded in over its

@@ -79,9 +79,9 @@ export const ricksDesign = (r: Ricks): Design => {
   return {
     name: `ricks-${r.build ?? "adult"}`, body: ricksBody(r.build),
     colors: { skin, top: bodyColor(r), sleeve: RINK, pants: RINK, /* limbs are drawn ink lines: no outline on top, so they stay thin */ shoes: r.shoes ?? RINK, hand: RINK, line: RINK },
-    // face/skin (k 0.88): a faint lavender crescent; hair (k 0.83): a mild one (the reference's hair is close to flat); clothes: a much stronger fall-off, as measured
-    shadeOf: (hex, k) => k >= 0.85 ? mulHex(hex, [0.93, 0.9, 0.97]) : k >= 0.81 ? mulHex(hex, [0.82, 0.79, 0.86]) : mulHex(hex, [0.64, 0.6, 0.7]),
-    soft: 0.28, inkBias: 0.22, ink: 0.027, inkWorld: true, bodyBack: 0.26, // line measured on QlDPMzGmYac (2026-11-26, the hero, +-1 px): 4.3 % of the head width on the lit side, 5.3 to 7 % on the shadow side. Ink-coloured limbs get no hull, so this does not thicken them
+    // face/skin (k 0.88): stays white in shade, only a trace of lavender (Faizal 2026-11-27, was [0.93, 0.9, 0.97]); hair (k 0.83): a mild one (the reference's hair is close to flat); clothes: a much stronger fall-off, as measured
+    shadeOf: (hex, k) => k >= 0.85 ? mulHex(hex, [0.985, 0.975, 0.995]) : k >= 0.81 ? mulHex(hex, [0.82, 0.79, 0.86]) : mulHex(hex, [0.64, 0.6, 0.7]),
+    soft: 0.28, inkBias: 0.22, ink: 0.046, inkWorld: true, bodyBack: 0.26, // 1.7x the measured line, chosen by eye against a flat-card kit at 540 px (Faizal 2026-11-27): about 7.3 % of the head width. The line measured on QlDPMzGmYac (2026-11-26, the hero, +-1 px): 4.3 % of the head width on the lit side, 5.3 to 7 % on the shadow side. Ink-coloured limbs get no hull, so this does not thicken them
     head: { ears: false, deform: (p, R) => {
       const h = Math.hypot(p.x, p.z), th = Math.atan2(p.y, h), n = p.y > 0 ? 1.75 : 2.3;
       const rr = (Math.abs(Math.cos(th)) ** n + Math.abs(Math.sin(th)) ** n) ** (-1 / n); // superellipse: pointed crown, full jaw
@@ -123,7 +123,6 @@ export const ROLES = {
   artist: { top: "#f3f1ec", outfit: { kind: "apron", color: "#6a7fa8", accent: "#c9473f" }, hat: { kind: "beret", color: "#7a2f3a" }, detail: ["stripes", "pocket"] },
 } satisfies Record<string, Ricks>;
 export type Role = keyof typeof ROLES;
-const SKINS = ["#fbf8f4", "#fbf8f4", "#fbf8f4", "#f5d9c0", "#ecd0b6", "#d9a87e", "#c99a74", "#a9744f"]; // the reference's faces are mostly paper white
 const HAIRS = ["#2a2422", "#3a2a22", "#5a3b2a", "#7a4a2a", "#c9a25a", "#8a8a8a", "#a8482f"];
 const STYLES = ["short", "side", "bob", "long", "bun", "ponytail", "spiky"] as const;
 const pick = <T>(a: readonly T[], n: number, seed: number): T => { const x = Math.sin(n * 127.1 + seed * 311.7) * 43758.5453; return a[Math.floor((x - Math.floor(x)) * a.length)]; };
@@ -134,6 +133,6 @@ export const roleRicks = (role: Role, seed = 0): Ricks => {
   const r: Ricks = ROLES[role], color = pick(HAIRS, 2, seed);
   let cut = r.hair?.cut ?? pick(HAIR_CUTS, 5, seed); // its own pick: the style a seed gives is the same as before the cuts came
   if (tooClose({ ...r, hair: { color, cut } })) cut = "tousled";
-  return { ...r, skin: pick(SKINS, 1, seed), hair: { color, style: r.hair?.style ?? pick(STYLES, 3, seed), cut },
+  return { ...r, skin: r.skin ?? "#fbf8f4", /* every face paper white unless the role sets a skin (Faizal 2026-11-27; seeded tan skins read muddy at Short size) */ hair: { color, style: r.hair?.style ?? pick(STYLES, 3, seed), cut },
     outfit: r.outfit ? { ...r.outfit, seed } : undefined, temper: r.temper ?? pick(Object.keys(TEMPERS) as (keyof typeof TEMPERS)[], 4, seed) };
 };

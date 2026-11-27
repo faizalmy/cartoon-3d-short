@@ -52,7 +52,7 @@ shot, because the orbit can push a character at the edge out of frame. plan_lint
 read the camera through `camAt`, so they see the orbit. On the template's own example (stills, 2026-11-26) the orbit
 left the right-hand card touching the frame edge at the end of shot e2: frame a two-shot with room on both sides.
 
-**plan_lint 14 FRAME (2026-11-27)** does that check on every frame instead of two stills. List who each shot is about in
+**plan_lint 14 FRAME (2026-11-27)** does that check on every frame instead of two stills. It also warns (never fails) when a head sits at the frame top with no headroom for most of a shot, or when a figure framed FS or wider has its feet below the frame. List who each shot is about in
 `plan.json`:
 
 ```json

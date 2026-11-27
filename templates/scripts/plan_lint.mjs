@@ -316,19 +316,22 @@ if (OWNERS && THREE) {
 // through camAt. CROP: any part of it outside the 9:16 frame. CAMFACE: the lens under 0.5 m from it. A run under 3 frames passes,
 // and so does a subject entering or leaving (fully out on one side of the run, whole on the other, 12 frames or fewer). It cannot see a wall, a prop or another character in front of the subject.
 if (plan.frame && subjectAt) {
-  const F = plan.frame, RUN = 3, PASSING = 12, bad = [], tiny = [], never = [], passed = [], HW = 360 * 9 / 16, keyOf = (s) => s.key ?? String(s.id); let seen = 0;
+  const F = plan.frame, RUN = 3, PASSING = 12, bad = [], tiny = [], never = [], passed = [], tight = [], feet = [], HW = 360 * 9 / 16, keyOf = (s) => s.key ?? String(s.id); let seen = 0;
   for (const [k, list] of Object.entries(F.subjects ?? {})) {
     if (typeof list === "string") continue; // "skip: why"
     if (!SHOTS.some((s) => keyOf(s) === k)) bad.push(`${k}: no shot has this key`);
     for (const s of SHOTS.filter((s) => keyOf(s) === k)) for (const who of list) { // every frame of the shot, not only the voiced range
       // per frame: "" = whole head in frame, CROP = partly out, OUT = fully out, CAMFACE = lens in the face
-      const st = [], f0 = s.a; let small = 0, n = 0;
+      const st = [], f0 = s.a; let small = 0, n = 0, top = 0, cutFeet = 0;
       for (let f = s.a; f < s.b; f++) { seen++;
         const h = (F.sit?.[who] ?? []).find((r) => f >= r[0] && f < r[1])?.[2] ?? F.height?.[who] ?? 1.75, R = (F.height?.[who] ?? 1.75) / 7;
         const c = camAt(s.id, f), p = subjectAt(who, f, h - R), z = dot(sub(p, c.pos), norm(sub(c.look, c.pos)));
         const [sx, sy] = z > 0.01 ? proj(c, p) : [9e9, 9e9], r = z > 0.01 ? (R * 360) / Math.tan((c.fov * Math.PI) / 360) / z : 0;
         const now = Math.hypot(...sub(p, c.pos)) < 0.5 ? "CAMFACE" : Math.abs(sx) - r > HW || Math.abs(sy) - r > 360 ? "OUT" : Math.abs(sx) + r > HW || Math.abs(sy) + r > 360 ? "CROP" : "";
         st.push(now); n++; if (!now && 2 * r < 0.02 * 720) small++;
+        // soft (from the kit's gates): the head touches the frame top (under 2.5 % of headroom); a figure framed FS or wider (under 90 % of the frame; FS is 72 %, MS 113 %) with its feet below the frame
+        if (!now && sy - r < -360 * 0.95) top++;
+        if (!now && 7 * r < 0.9 * 720 && !(F.sit?.[who] ?? []).some((q) => f >= q[0] && f < q[1]) && proj(c, subjectAt(who, f, 0))[1] > 360) cutFeet++;
       }
       // a CROP run with the head fully out on one side and whole on the other is the subject entering or leaving (up to PASSING frames): not a fault
       for (let i = 0; i < st.length; ) { if (st[i] !== "CROP" && st[i] !== "CAMFACE") { i++; continue; }
@@ -340,12 +343,15 @@ if (plan.frame && subjectAt) {
         i = j; }
       if (st.every((x) => x === "OUT")) never.push(`${k} ${who}`);
       if (small > n / 2) tiny.push(`${k} ${who} (${small}/${n} f)`);
+      if (top > n / 2) tight.push(`${k} ${who} (${top}/${n} f)`); if (cutFeet > n / 2) feet.push(`${k} ${who} (${cutFeet}/${n} f)`);
     }
   }
   const none = [...new Set(SHOTS.map(keyOf))].filter((k) => !(k in (F.subjects ?? {})));
-  out(`\n14 FRAME ${bad.length ? "FAIL" : tiny.length || none.length ? "WARN" : "PASS"}  ${Object.keys(F.subjects ?? {}).length} shots with subjects, ${seen} frames checked; ${bad.length} run(s) of a cut head or a lens in a face`);
+  out(`\n14 FRAME ${bad.length ? "FAIL" : tiny.length || none.length || tight.length || feet.length ? "WARN" : "PASS"}  ${Object.keys(F.subjects ?? {}).length} shots with subjects, ${seen} frames checked; ${bad.length} run(s) of a cut head or a lens in a face`);
   for (const b of bad) out(`  FAIL ${b}`);
   if (tiny.length) out(`  WARN head under 2 % of the frame height for most of the shot: ${tiny.join(", ")}`);
+  if (tight.length) out(`  WARN no headroom (head top at the frame edge) for most of the shot: ${tight.join(", ")}`);
+  if (feet.length) out(`  WARN feet below the frame on a figure framed FS or wider: ${feet.join(", ")}`);
   if (never.length) out(`  WARN never in frame: ${never.join(", ")}`);
   if (passed.length) out(`  note: enters or leaves the frame (not a fault): ${passed.join(", ")}`);
   if (none.length) out(`  WARN shots with no subjects listed (or "skip: why"): ${none.join(", ")}`);
