@@ -65,3 +65,24 @@ Three things to know before any shot with these characters (each is explained in
   - **How-to:** `toon3d.md` covers use, adding a design, mounting in a film, and what card tools do not apply. `film3d.ts` (`mount3`) puts a character in a set: no-ink layer, cast shadows; film-tested 2026-11-26. Test sheet: `scripts/toon3dsheet.ts`.
   - **Pose source:** `~/Social/reports/research/2026-11-25-ricksclips-poses.md`. Ricks Clips itself uses flat cards that face the camera with drawn 3/4 heads.
   - **When to use:** on request; when used, `ricksDesign` is the default. The first film is the US immigrants story (Ricks cast; the chibi cast was dropped 2026-11-25). The bean cards (`toon.ts`, crew) stay the default until he says otherwise.
+
+## Acting like the reference: measured rules (2026-11-27)
+
+From reading one reference Short and our own clips side by side at 30 fps, plus its transcript. The test, the frame
+numbers and what is still missing: `references/blender-world.md` ("Acting against the reference", "Remake test").
+
+- **Check acting at 30 fps, never on a 4 fps sheet.** Cut our clip and the reference into frame runs of the same
+  length, cropped on the character, and read them side by side before saying the motion matches.
+- **Every move acts out a narrated word and lands 0 to 3 frames before it.** Write the line and get its word frames
+  before keying any pose. A clip with no line has nothing to time to.
+- **A pose change takes 2 to 4 frames; a rise or a fall takes 8 to 12.** Then the pose keeps going for 10 to 16
+  frames (rocks back, settles). A snap followed by a frozen hold reads as dead; an 8 to 14 frame ease reads as floating.
+- **The body bends 40 to 55 degrees and the head stays level**, so the face reads. The head takes 65 % of `nod`
+  (neck 0.25 + head 0.4), so a level head needs `nod = -lean / 0.65`.
+- **Stage a bend in 3/4 view** (yaw about 40 to 55 from the lens). Facing the lens a forward bend foreshortens to
+  nothing; in full profile the face is one eye on the edge of the head.
+- **The face changes two to four times inside one held pose**, and the eyes look at the thing (`eyes.gaze`).
+- **`perform()` first in `layer3`**, or the pose's head angles are lost (toon3d.md).
+- **Legs must be seen.** Tall grass or a low frame edge over the legs turns a walk into a glide.
+- **A wide hat hides the face** when the body bends or the camera is high. Use a hatless role for those shots.
+

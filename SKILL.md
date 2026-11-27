@@ -3,10 +3,10 @@ name: cartoon-3d-short
 description: Make a ~55-70 s vertical cartoon story short in the "2D characters in a colourful 3D world" style: flat ink-outlined cartoon characters (bean-head cards, the fixed crew, or 3D toon models that read as 2D) in a bright 3D world with depth-of-field backgrounds, gliding cameras, voice narration, free CC0 sound effects on every action, ambience beds and little-played CC BY music, rendered with three.js inside Remotion and matched to the Ricks Clips Shorts (youtube.com/@RicksClips3000, the primary reference). Proven on "The Bridge That Fell for a Song" (2026-10-31). Use when the user asks for another video "like the bridge video", "like the soldiers/bridge short", "in that cartoon 3D style", a history/science story short with cartoon characters in 3D, or says "use the cartoon short skill". Also covers the fixed Bug in the Machine crew (sticker-ringed bean cards, "sticker style"), the 3D toon characters (toon3d, ricksDesign, wardrobe, poses, walk cycles) and any work on this skill's engine, look or checks.
 ---
 
-# Cartoon 3D story short (three.js + Remotion)
+# Cartoon 3D story short (Blender world + three.js characters, in Remotion)
 
 A 55-70 s vertical story short: flat inked cartoon characters in a bright 3D world, with narration, music and a sound
-on every action. Everything renders with three.js inside Remotion on your own machine. Proven on **The Bridge That
+on every action. The world renders in Blender EEVEE and the characters in three.js inside Remotion, all on your own machine. Proven on **The Bridge That
 Fell for a Song** (67 s, 1080x1920, 30 fps).
 
 This file holds what must always be in mind: the rules, the choices, the pipeline in one line per step, and where to
@@ -26,7 +26,7 @@ rules in it were each paid for with a failed render or a rejected shot.
 | match a reference look with several agents | `references/look-match-loop.md` |
 | render for the first time, or a render fails or glitches | `references/gotchas.md` "Gotchas" |
 | design a prop or stage a shot | `references/gotchas.md` "Readability traps" |
-| rebuild one reference Short as a private test | `references/remake.md`, `templates/remake/` |
+| rebuild one reference Short as a private test | `references/remake.md`, `templates/remake/`; with the Blender world: `references/blender-world.md` "Remake test" |
 | need the reason behind a rule, or two sources disagree | `references/sources.md` (sources, study material, "Background notes") |
 | write the script | `references/STYLE_BIBLE.md` |
 
@@ -68,12 +68,18 @@ User rules that apply:
 - **Picture first, voice last.** Build and approve the picture against a FREE scratch voice; make the paid final voice only after the user approves the picture AND says yes to the credits. Then fit it to the picture (`templates/scripts/fit.py`).
 - **Flat ink cards are the house style.** A clay/toy 3D character was tried (2026-11-13) and rejected. The flat style is `toon.ts` (bean heads). toon2 was removed 2026-11-15 (archive: `~/Social/_archive/2026-11-15/`). Do not propose another character style unless asked. Exception, on Faizal's own ask (2026-11-25): the 3D toon characters in the variants below. They are flat and inked, not clay.
 - **Do not propose, unless asked:** another character style, the chibi and sticker designs (removed 2026-11-26, in git history), the old fable
-  variant, Blender in place of three.js (tested 2026-11-24, three.js won: `references/sources.md` "Background notes", the "Blender vs three.js" bullet),
-  except the Blender EEVEE world under our own characters that Faizal asked for on 2026-11-26 (a test: `references/blender-world.md`),
+  variant, Blender Cycles or Blender for the characters (the world in Blender EEVEE is the default, see below),
   voice-driven lip sync, or captions burned into the picture.
 
 ## Style variants
-- **World look B, real render (default since 2026-11-24, Faizal: "follow Ricks Clips"):** the world is a physically lit 3D
+- **Blender world (default for new films since 2026-11-27, Faizal: "make Blender the default"):** the set is built by a
+  Python script and rendered in Blender EEVEE; three.js renders the characters only; ffmpeg joins them per frame.
+  Method, scripts and limits: `references/blender-world.md` + `templates/blender/`. Read it before the shot-plan step.
+  Proven on two 10 s shots only (a cell, a road), at 540x960 with 3D toon characters. Not yet run: a whole film, full
+  size, the flat bean cards. The pipeline steps below still describe the three.js world; where they clash, the
+  Blender page wins for the world and the steps win for characters, camera, voice and sound. The three.js world code
+  stays in the engine until one full Short is finished in Blender; a film may still ask for it.
+- **World look B, the three.js real render (the default from 2026-11-24 to 2026-11-27; now on request, and the look target the Blender world aims at):** the world is a physically lit 3D
   render with no ink lines; the cards keep their ink. Ricks Clips switched to this on 11-15 (`~/Social/reports/research/2026-11-24-ricksclips-latest.md`).
   Engine: `pbr.ts`, on unless inputProps `{ look: { real: false } }`. Details: house-rules.md "World look B".
 - **Look A, painted (on request):** the bridge short's painted world with ink lines, `{ look: { real: false } }`. The

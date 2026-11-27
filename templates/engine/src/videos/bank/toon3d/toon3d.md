@@ -317,7 +317,8 @@ Rules measured from two reference Shorts: `~/Social/reports/research/2026-11-25-
 
 The narrator talks; the characters only act, so nothing here reads the voice.
 
-Per frame: `ch.pose(layer3(bodyPose, perform({ f, beats: [[0, "neutral"], [27, "happy"]], mouths: [[8, 24]], eyes: [[92, 100, eyes.roll]], seed: 3 })))`.
+Per frame: `ch.pose(layer3(perform({ f, beats: [[0, "neutral"], [27, "happy"]], mouths: [[8, 24]], eyes: [[92, 100, eyes.roll]], seed: 3 }), bodyPose))`.
+`perform()` goes FIRST: it sets `nod`, `tilt`, `turn` and `sq`, so layered after the body pose it wipes the pose's own head angles (this line had it the wrong way round until 2026-11-27, and a test film lost every head angle to it). If the acting layer must come last, put the pose's nod on again: `layer3(p, perform(...), { nod: p.nod })`.
 
 - `beats` are `[frame, emotion]`. The face swaps in one frame, with a 2-frame blink just before it.
 - `mouths` are `[from, to]` frame spans where the mouth keeps changing (`chatter`: a new shape every 2 frames). Outside them the emotion's own mouth shows, with a small change every 4 frames. Strip the `cycles3.talk` mouth flap (`face: undefined`) when you use the talk arms.

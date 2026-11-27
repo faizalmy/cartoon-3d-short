@@ -54,6 +54,8 @@ Outside how-tos and tests that shaped the rules above; read when a rule's reason
   - **Render time:** Blender Cycles takes about 30 s per frame on the M2 Pro, roughly 15 h per 60 s Short.
   - **Decision:** stay on three.js. Do not propose Blender again unless Faizal asks.
   - **2026-11-26, Faizal asked:** the world rendered in Blender EEVEE with our three.js characters on top. One 10 s test shot works; method, numbers and limits in `references/blender-world.md`. Still a test, not the default.
+  - **2026-11-27, Faizal: "make Blender the default".** The Blender EEVEE world is the default for new films (SKILL.md "Style variants").
+  - **2026-11-27, Faizal: "remove old. use blender".** Done for the outdoor test shot (the three.js room is out of its set file). The three.js world code in the engine template is untouched until he says to remove that too.
   - **What Blender did better:** warm practical light with real falloff, and the fire warming nearby cards and floor. A three.js port of that was started 2026-11-24 in `~/Sites/freelance/youtube/knox10-test`.
   - **Gotcha, if Blender is used anyway:** the GPU device is not saved in the .blend file. Without a `gpu.py` setup it falls back to CPU at about 150 s per frame.
   - Notes: `~/Sites/freelance/youtube/knox10-blender/NOTES.md`.

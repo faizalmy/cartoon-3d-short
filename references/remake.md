@@ -71,3 +71,10 @@ What moved the numbers:
 - dissolve centres and hand-off frames moved to the reference's measured frames.
 
 What did not move: SSIM stays near 0.27 because framing, set dressing and character poses differ by a few pixels everywhere. Reaching the one-frame-late control would need pixel-exact cameras, sets and acting on every frame.
+
+## 7. Second remake test: 10 s with the Blender world (2026-11-27)
+
+The first 10 s of another reference Short, beat for beat, with the world in Blender EEVEE and a 3D toon character.
+Method (frame list of beats, world events keyed in the Blender script, frame-for-frame stack), results and what is
+still missing: `references/blender-world.md` "Remake test". The acting rules it gave: `references/characters-3d.md`
+"Acting like the reference". Not scored with `check.py` yet: it was judged on stacked frame runs by the maker only.
